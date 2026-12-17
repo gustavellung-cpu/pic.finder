@@ -7,7 +7,7 @@ coverage/
 .env*
 !.env.example
 
-data/
+/data/
 *.xcconfig
 bun.lock
 public/assets/aistudio/

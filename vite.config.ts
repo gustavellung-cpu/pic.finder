@@ -12,7 +12,7 @@ export default defineConfig(() => {
       },
     },
     server: {
-      fs: {deny:['.env','.env.*','**/*.pem','**/*.crt','**/.git/**','**/data/**','**/*.xcconfig']},
+      fs: {deny:['.env','.env.*','**/*.pem','**/*.crt','**/.git/**',path.resolve(import.meta.dirname,'data').split(path.sep).join('/')+'/**','**/*.xcconfig']},
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
