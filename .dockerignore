@@ -13,3 +13,6 @@
 **/.env*
 **/*.pem
 **/*.key
+!entitlements.ts
+!server.ts
+!openai.ts

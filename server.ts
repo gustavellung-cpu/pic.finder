@@ -380,6 +380,21 @@ app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), (re
 
 const apiKey = process.env.OPENAI_API_KEY?.trim();
 const ai = apiKey ? new OpenAIClient(apiKey) : null;
+// Probe model availability once per start, without sending user data or generating tokens.
+const modelAccess:Record<string,string>={};
+async function checkModels(){
+  if(!apiKey) return;
+  for (const model of [VISION_MODEL,EMBEDDING_MODEL]){
+    try{
+      const response=await fetch('https://api.openai.com/v1/models/'+encodeURIComponent(model),{
+        headers:{Authorization:'Bearer '+apiKey},signal:AbortSignal.timeout(10000),redirect:'error'
+      });
+      modelAccess[model]=response.ok ? 'available' : 'http_'+response.status;
+      await response.body?.cancel();
+    }catch{modelAccess[model]='unreachable'}
+  }
+}
+void checkModels();
 const access = process.env.AI_ACCESS_CODE?.trim();
 if (isProd && !/^https:\/\/[^/?#]+$/.test(process.env.APP_URL || '')) throw new Error('APP_URL måste vara ett HTTPS-ursprung utan avslutande snedstreck');
 if (isProd && (ownerEnvPasscode.length < 16 || !access || access.length < 24 || access === ownerEnvPasscode)) {
@@ -695,6 +710,7 @@ app.get('/v1/health', (_req, res) => {
 
   res.json({
     status: 'ok',
+    modelAccess,
     requiresAccess: Boolean(access),
     hasApiKey: Boolean(apiKey),
     serverTime: new Date().toISOString(),
