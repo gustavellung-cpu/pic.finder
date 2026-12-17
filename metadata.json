@@ -1,0 +1,6 @@
+{
+  "name": "PicFinder AI - iOS Swift & Simulator",
+  "description": "Semantisk bildsökning med OpenAI AI, SwiftUI iOS-kodbas och interaktiv testmiljö.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_OPENAI_API"]
+}
