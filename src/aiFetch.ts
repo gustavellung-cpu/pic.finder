@@ -26,5 +26,7 @@ export async function aiFetch(path:string,options:RequestInit){
   }
   const res=await fetch(path,{...options,headers});
   if(res.status===401){code='';unlock=undefined}
+  if(res.status===402) window.dispatchEvent(new Event('pf-denied'));
+  else if(path.includes('search/semantic') || path.includes('ask-library') || (path==='/v1/embed' && String(options.body).includes('RETRIEVAL_QUERY'))) window.dispatchEvent(new Event('pf-access'));
   return res;
 }

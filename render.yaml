@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: picfinder
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: OWNER_ADMIN_PASSCODE
+        generateValue: true
+      - key: AI_ACCESS_CODE
+        generateValue: true
+      - key: SESSION_SIGNING_SECRET
+        generateValue: true
+      - key: OPENAI_API_KEY
+        sync: false

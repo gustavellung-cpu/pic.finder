@@ -227,7 +227,7 @@ export async function saveLibrariesToIndexedDB(libraries: PhotoLibrarySpace[]): 
   }
 }
 
-export async function upsertUserAssetsInIndexedDB(changedAssets: IndexedAsset[]): Promise<void> {
+export async function upsertUserAssetsInIndexedDB(changedAssets: IndexedAsset[], strict=false): Promise<void> {
   const userAssets = changedAssets.filter((a) => a.isUserUpload);
   if (userAssets.length === 0) return;
   try {
@@ -243,11 +243,12 @@ export async function upsertUserAssetsInIndexedDB(changedAssets: IndexedAsset[])
     });
     db.close();
   } catch (err) {
+    if(strict) throw err;
     console.warn('IndexedDB incremental upsert fallback:', err);
   }
 }
 
-export async function deleteUserAssetsFromIndexedDB(ids: string[]): Promise<void> {
+export async function deleteUserAssetsFromIndexedDB(ids: string[], strict=false): Promise<void> {
   if (ids.length === 0) return;
   try {
     const db = await openLibraryDb();
@@ -262,6 +263,7 @@ export async function deleteUserAssetsFromIndexedDB(ids: string[]): Promise<void
     });
     db.close();
   } catch (err) {
+    if(strict) throw err;
     console.warn('IndexedDB incremental delete fallback:', err);
   }
 }

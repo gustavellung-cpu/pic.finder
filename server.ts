@@ -1,3 +1,5 @@
+import {buildSearchDocument} from './src/services/picfinderEngine.ts';
+import {Entitlements} from './entitlements.ts';
 import express from 'express';
 import dotenv from 'dotenv';
 import fs from 'fs';
@@ -53,6 +55,7 @@ import {
 } from './src/services/payments.ts';
 
 dotenv.config();
+if (!process.env.APP_URL && process.env.RENDER_EXTERNAL_URL) process.env.APP_URL=process.env.RENDER_EXTERNAL_URL;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -310,6 +313,16 @@ function recordRevenueTransaction(params: {
   return tx;
 }
 
+// Separate authorization layer. Payment routes and provider calls stay unchanged.
+if (process.env.RENDER === 'true') app.set('trust proxy', 1);
+const proDir=process.env.PICFINDER_DATA_DIR || PAYMENTS_DATA_DIR;
+fs.mkdirSync(proDir,{recursive:true,mode:0o700});
+const pro = new Entitlements(path.join(proDir,'access.sqlite'),isProd,sessionSigningSecret,
+  googlePayEnv==='PRODUCTION' && /^(sk|rk)_live_/.test(stripeSecretKey));
+app.get('/api/access',pro.identity,pro.status);
+app.use(['/api/payments/google-pay-charge','/api/payments/create-checkout-session'],pro.identity);
+app.use('/api/payments',pro.observe);
+
 // Stripe Webhook MUST receive raw Buffer BEFORE express.json() parses body
 app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), (req, res) => {
   const activeStripe = getActiveStripeSync();
@@ -386,7 +399,10 @@ app.use('/v1', rateLimit({windowMs:60000,limit:180}), (req,res,next)=>{
   if(access && !crypto.timingSafeEqual(digest(req.get('Authorization')||''),digest('Bearer '+access)))
     return res.status(401).json({message:'Kontrollera åtkomstkoden för AI.'});
   next();
-},express.json({limit:'12mb'}));
+},express.json({limit:'12mb'}), (req,res,next)=>{
+  if(req.method!=='POST' || !ai) return next();
+  pro.identity(req,res,()=>pro.guard(req,res,next));
+});
 app.use(express.json({limit:'50mb'}));
 app.use(express.urlencoded({extended:true,limit:'50mb'}));
 
@@ -841,6 +857,7 @@ app.post('/v1/analyze', async (req, res) => {
       return res.json({
         model: VISION_MODEL,
         analysis: cached,
+        proof: pro.proof(buildSearchDocument(cached)),
         meta: {
           requestId,
           latencyMs,
@@ -869,6 +886,7 @@ app.post('/v1/analyze', async (req, res) => {
     return res.json({
       model: VISION_MODEL,
       analysis,
+      proof: pro.proof(buildSearchDocument(analysis)),
       meta: {
         requestId,
         latencyMs,

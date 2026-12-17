@@ -58,15 +58,8 @@ import {
   PaymentMethod,
   PRO_PLAN_PRICE_SEK,
   SubscriptionState,
-  activateProPlan,
-  consumeSearchQuota,
+  createInitialSubscriptionState,
   getRemainingFreeSearches,
-  isBlankSearchQuery,
-  loadSubscriptionState,
-  normalizeDailyQuota,
-  resetSubscriptionState,
-  saveSubscriptionState,
-  simulateDailyRollover,
 } from './services/subscription';
 import {
   buildGooglePayPaymentDataRequest,
@@ -144,7 +137,7 @@ export default function App() {
   const [isOfflineMode, setIsOfflineMode] = useState(false);
   const [serverOnline, setServerOnline] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [subscription, setSubscription] = useState<SubscriptionState>(() => loadSubscriptionState());
+  const [subscription, setSubscription] = useState<SubscriptionState>(() => createInitialSubscriptionState());
   const [payoutStatus, setPayoutStatus] = useState<PayoutAccountSummary | null>(null);
   const [revenueData, setRevenueData] = useState<{
     summary: RevenueSummary;
@@ -298,26 +291,35 @@ export default function App() {
     });
   }, []);
 
-  // Automatically reset daily free quota if the calendar day rolls over while app is open
-  useEffect(() => {
-    const syncDailyQuota = () => {
-      const normalized = normalizeDailyQuota(subscriptionRef.current);
-      if (
-        normalized.quotaDate !== subscriptionRef.current.quotaDate ||
-        normalized.searchesUsed !== subscriptionRef.current.searchesUsed
-      ) {
-        subscriptionRef.current = normalized;
-        setSubscription(normalized);
-        saveSubscriptionState(normalized);
+  const refreshAccess = async () => {
+    const next=createInitialSubscriptionState();
+    try {
+      const result=await fetch('/api/access',{cache:'no-store'});
+      if(result.ok){
+        const data=await result.json();
+        next.isPro=data.isPro===true;
+        next.searchesUsed=Number(data.searchesUsed)||0;
       }
+    } catch { /* Offline clients have local search only. */ }
+    subscriptionRef.current=next;
+    setSubscription(next);
+    return next.isPro;
+  };
+  useEffect(()=>{
+    const sync=()=>{void refreshAccess()};
+    const denied=()=>{setShowPaywallModal(true);sync()};
+    sync();
+    const timer=setInterval(sync,60000);
+    window.addEventListener('focus',sync);
+    window.addEventListener('pf-access',sync);
+    window.addEventListener('pf-denied',denied);
+    return ()=>{
+      clearInterval(timer);
+      window.removeEventListener('focus',sync);
+      window.removeEventListener('pf-access',sync);
+      window.removeEventListener('pf-denied',denied);
     };
-    window.addEventListener('focus', syncDailyQuota);
-    const interval = window.setInterval(syncDailyQuota, 60_000);
-    return () => {
-      window.removeEventListener('focus', syncDailyQuota);
-      window.clearInterval(interval);
-    };
-  }, []);
+  },[]);
 
   // Verify returning Stripe Checkout session server-side before activating Pro
   useEffect(() => {
@@ -351,13 +353,10 @@ export default function App() {
           if (!active) return;
 
           if (res.ok && data?.verified) {
-            const next = activateProPlan(subscriptionRef.current, {
-              email: data.customerEmail,
-              paymentMethod: 'card',
-            });
-            subscriptionRef.current = next;
-            setSubscription(next);
-            saveSubscriptionState(next);
+            if(!await refreshAccess()){
+              setToastMessage('Inväntar bekräftad Pro-behörighet. Betala inte igen.');
+              return;
+            }
             setShowPaywallModal(false);
             setToastMessage(`Betalning bekräftad! PicFinder Pro aktiverat (${PRO_PLAN_PRICE_SEK} kr/mån).`);
             void refreshPayoutStatus();
@@ -500,6 +499,7 @@ export default function App() {
     async function indexSingleItem(item: IndexedAsset) {
       try {
         let analysis = item.analysis;
+        let documentProof=item.documentProof;
         let ocrText = item.ocrText || '';
         let doc = item.searchDocument;
         let updatedTitle = item.title;
@@ -523,6 +523,7 @@ export default function App() {
             itemError = analyzeData?.message || `Bildanalys misslyckades (HTTP ${analyzeRes.status})`;
           } else {
             analysis = analyzeData.analysis;
+            documentProof=analyzeData.proof;
             if (analysis?.visibleText && typeof analysis.visibleText === 'string') {
               ocrText = analysis.visibleText.trim();
             }
@@ -547,7 +548,7 @@ export default function App() {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                texts: [doc || updatedTitle],
+                texts: [buildSearchDocument(analysis)], proof:documentProof,
                 
                 taskType: 'RETRIEVAL_DOCUMENT',
                 outputDimensionality: activeDim,
@@ -570,7 +571,7 @@ export default function App() {
           mediaType: analysis?.mediaType || item.mediaType,
           status: !analysis || !vector.length ? 'failed' : 'indexed',
           descriptionText: analysis?.description || item.descriptionText,
-          analysis,
+          analysis, documentProof,
           ocrText,
           searchDocument: doc,
           embedding: vector.length > 0 ? vector : undefined,
@@ -613,7 +614,7 @@ export default function App() {
           if(previous){
             const copy=await previous;
             if(copy.analysis && copy.embedding?.length){
-              const reused={...nextItem,analysis:copy.analysis,embedding:copy.embedding,embeddingModel:copy.embeddingModel,
+              const reused={...nextItem,documentProof:copy.documentProof,analysis:copy.analysis,embedding:copy.embedding,embeddingModel:copy.embeddingModel,
                 analysisModel:copy.analysisModel,ocrText:copy.ocrText,descriptionText:copy.descriptionText,
                 albumCategory:copy.albumCategory,mediaType:copy.mediaType,status:'indexed' as const,
                 searchDocument:buildSearchDocument(copy.analysis,copy.ocrText || '',new Date(nextItem.creationDate))};
@@ -729,17 +730,10 @@ export default function App() {
   };
 
   const tryConsumeSearch = (rawQuery: string, source: 'search' | 'ask' = 'search'): boolean => {
-    if (isBlankSearchQuery(rawQuery)) return true;
-    const outcome = consumeSearchQuota(subscriptionRef.current, rawQuery);
-    if (!outcome.allowed) {
-      setBlockedSearchAction({ type: source, query: rawQuery.trim() });
-      setShowPaywallModal(true);
-      return false;
-    }
-    subscriptionRef.current = outcome.nextState;
-    setSubscription(outcome.nextState);
-    saveSubscriptionState(outcome.nextState);
-    return true;
+    if (isOfflineMode || !rawQuery.trim() || getRemainingFreeSearches(subscriptionRef.current)>0) return true;
+    setBlockedSearchAction({ type: source, query: rawQuery.trim() });
+    setShowPaywallModal(true);
+    return false;
   };
 
   const loadGooglePayScript = (): Promise<any> => {
@@ -769,11 +763,12 @@ export default function App() {
     });
   };
 
-  const completeProActivation = (options: { email?: string; paymentMethod: PaymentMethod }, toast: string) => {
-    const next = activateProPlan(subscriptionRef.current, options);
-    subscriptionRef.current = next;
-    setSubscription(next);
-    saveSubscriptionState(next);
+  const completeProActivation = async (_options: { email?: string; paymentMethod: PaymentMethod }, toast: string) => {
+    if(!await refreshAccess()){
+      setShowPaywallModal(false);
+      setToastMessage('Ingen bekräftad Pro-behörighet ännu. Betala inte igen.');
+      return;
+    }
     setShowPaywallModal(false);
     setToastMessage(toast);
     setTimeout(() => setToastMessage(null), 5000);
@@ -823,7 +818,7 @@ export default function App() {
         if (!chargeRes.ok || !chargeData?.verified) {
           throw new Error(chargeData?.message || 'Google Pay-betalningen kunde inte slutföras.');
         }
-        completeProActivation(
+        await completeProActivation(
           options,
           `Betalning godkänd via Google Pay! PicFinder Pro aktiverat (${PRO_PLAN_PRICE_SEK} kr/mån).`
         );
@@ -864,12 +859,7 @@ export default function App() {
       return;
     }
 
-    // Sandbox / preview fallback when neither Stripe API nor Payment Link is configured yet
-    completeProActivation(
-      options,
-      `PicFinder Pro aktiverat i förhandsvisning (${PRO_PLAN_PRICE_SEK} kr/mån, 0 kr draget) · Aktivera Stripe under Verktyg för riktiga betalningar.`
-    );
-    void refreshRevenueSummary();
+    throw new Error('Förhandsvisning ger inte Pro. Ingen betalning har genomförts.');
   };
 
   const handleSavePayoutConfig = async (payload: {
@@ -973,42 +963,6 @@ export default function App() {
     void refreshPayoutStatus(null);
   };
 
-  const handleResetQuota = () => {
-    const reset = resetSubscriptionState();
-    subscriptionRef.current = reset;
-    setSubscription(reset);
-    saveSubscriptionState(reset);
-    setBlockedSearchAction(null);
-    setToastMessage(`Dagens gratiskvot återställd (${FREE_SEARCH_LIMIT} gratis sökningar kvar idag).`);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
-
-  const handleSimulateNextDay = () => {
-    const rolled = simulateDailyRollover(subscriptionRef.current);
-    subscriptionRef.current = rolled;
-    setSubscription(rolled);
-    saveSubscriptionState(rolled);
-    setBlockedSearchAction(null);
-    setToastMessage(`Ny dag simulerad! Du har åter ${FREE_SEARCH_LIMIT} gratis sökningar idag.`);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
-
-  const handleTestProPreview = () => {
-    completeProActivation(
-      { paymentMethod: 'google_pay' },
-      `Testläge: PicFinder Pro aktiverat gratis (${PRO_PLAN_PRICE_SEK} kr/mån i förhandsvisning).`
-    );
-  };
-
-  const isDevOrLocalHost =
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1' ||
-      window.location.hostname.startsWith('ais-dev-'));
-
-  const canShowTestControls =
-    isDevOrLocalHost || !payoutStatus?.canReceiveRealMoney || ownerAuthStatus.unlocked;
-
   const buildLexicalFallbackResults = (details: Record<string, LexicalScoreDetail>): SearchResult[] =>
     Object.entries(details)
       .filter(([, info]) => !info.excludedHit && info.score > 0)
@@ -1051,6 +1005,7 @@ export default function App() {
         1536;
 
       let queryVector: number[] | null = null;
+      let rerankTicket='';
       let intentMeta: SearchIntentHints | undefined;
 
       // Primary sharp path: OpenAI semantic query expansion + blended query vector
@@ -1068,6 +1023,8 @@ export default function App() {
           }),
         });
 
+        if(semRes.status===402) return;
+        rerankTicket=semRes.headers.get('X-PicFinder-Rerank') || '';
         if (semRes.ok) {
           const semData = await semRes.json();
           if (Array.isArray(semData?.queryVector) && semData.queryVector.length > 0) {
@@ -1084,28 +1041,6 @@ export default function App() {
         }
       } catch (semErr) {
         console.warn('Semantic intent search failed, falling back to /v1/embed:', semErr);
-      }
-
-      // Secondary vector fallback: direct /v1/embed
-      if (!queryVector) {
-        const res = await aiFetch('/v1/embed', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            texts: [query],
-            taskType: 'RETRIEVAL_QUERY',
-            outputDimensionality: sampleDim,
-          }),
-        });
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const data = await res.json();
-        queryVector = data.vectors?.[0] || null;
       }
 
       if (!queryVector) {
@@ -1156,6 +1091,7 @@ export default function App() {
           const rrRes = await aiFetch('/v1/search/semantic', {
             method: 'POST',
             headers: {
+              'X-PicFinder-Rerank':rerankTicket,
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
@@ -1885,9 +1821,6 @@ export default function App() {
               setShowPaywallModal(true);
             }}
             onOpenSimulator={() => setActiveTab('simulator')}
-            onResetQuota={canShowTestControls ? handleResetQuota : undefined}
-            onSimulateNextDay={canShowTestControls ? handleSimulateNextDay : undefined}
-            onTestPro={canShowTestControls ? handleTestProPreview : undefined}
             onToggleFavorite={handleToggleFavorite}
             onUploadPhotos={handleUploadPhotos}
             onImportFiles={handleImportFiles}
@@ -1913,9 +1846,6 @@ export default function App() {
               setBlockedSearchAction(null);
               setShowPaywallModal(true);
             }}
-            onResetSubscription={canShowTestControls ? handleResetQuota : undefined}
-            onSimulateNextDay={canShowTestControls ? handleSimulateNextDay : undefined}
-            onTestPro={canShowTestControls ? handleTestProPreview : undefined}
             onSavePayoutConfig={handleSavePayoutConfig}
             onSavePaymentLink={handleSavePaymentLink}
             onOwnerAuth={handleOwnerAuth}
@@ -2002,9 +1932,6 @@ export default function App() {
         payoutStatus={payoutStatus}
         blockedQuery={blockedSearchAction?.query || null}
         onActivatePro={handleActivatePro}
-        onResetQuota={canShowTestControls ? handleResetQuota : undefined}
-        onSimulateNextDay={canShowTestControls ? handleSimulateNextDay : undefined}
-        onTestPro={canShowTestControls ? handleTestProPreview : undefined}
         onClose={() => setShowPaywallModal(false)}
       />
 

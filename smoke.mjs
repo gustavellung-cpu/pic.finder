@@ -1,8 +1,11 @@
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 const access=randomUUID(), owner=randomUUID();
-const server=spawn(process.execPath,['--import','tsx','server.ts'],{env:{SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,NODE_ENV:'production',APP_URL:'https://example.org',AI_ACCESS_CODE:access,OWNER_ADMIN_PASSCODE:owner,OPENAI_API_KEY:'',PORT:'39528'},stdio:['ignore','pipe','inherit']});
+const server=spawn(process.execPath,['--import','tsx','server.ts'],{env:{PICFINDER_DATA_DIR:mkdtempSync(join(tmpdir(),'pf-')),SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,NODE_ENV:'production',APP_URL:'https://example.org',AI_ACCESS_CODE:access,OWNER_ADMIN_PASSCODE:owner,OPENAI_API_KEY:'',PORT:'39528'},stdio:['ignore','pipe','inherit']});
 try {
  const base='http://127.0.0.1:39528';
  for(let i=0;i<60;i++){
@@ -18,6 +21,9 @@ try {
  assert.equal((await post('/api/payments/owner/claim')).status,409);
  assert.ok([401,403].includes((await fetch(base+'/api/payments/revenue')).status));
  assert.ok((await (await fetch(base+'/')).text()).includes('PicFinder'));
+ const status=await fetch(base+'/api/access',{headers:{cookie:'isPro=true'}});
+ assert.equal((await status.json()).isPro,false);
+ assert.match(status.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Lax/);
  console.log('Production smoke OK');
 }finally{server.kill()}
 

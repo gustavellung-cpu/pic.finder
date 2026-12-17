@@ -55,6 +55,7 @@ export interface IndexedAsset {
   mediaType?: string;
   descriptionText?: string;
   analysis?: ImageAnalysis;
+  documentProof?: string;
   ocrText?: string;
   searchDocument?: string;
   embedding?: number[];
