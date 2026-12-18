@@ -24,6 +24,9 @@ try {
  const status=await fetch(base+'/api/access',{headers:{cookie:'isPro=true'}});
  assert.equal((await status.json()).isPro,false);
  assert.match(status.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Lax/);
+ assert.equal((await post('/api/payments/create-checkout-session')).status,503);
+ assert.equal((await post('/api/payments/webhook')).status,503);
+ assert.equal((await (await fetch(base+'/api/payments/verify-session?session_id=cs_unpaid')).json()).verified,false);
  console.log('Production smoke OK');
 }finally{server.kill()}
 

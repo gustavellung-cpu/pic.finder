@@ -21,7 +21,7 @@ export async function aiFetch(path:string,options:RequestInit){
   const headers=new Headers(options.headers);
   if(info.requiresAccess){
     code=code || await (unlock??=askCode());
-    if(!code) return Response.json({message:'AI avbruten. Ladda om för nytt försök.'},{status:401});
+    if(!code){unlock=undefined;return Response.json({message:'AI avbruten.'},{status:401})}
     headers.set('Authorization','Bearer '+code);
   }
   const res=await fetch(path,{...options,headers});

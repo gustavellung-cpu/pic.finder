@@ -1,0 +1,108 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {Images,Heart,LayoutGrid,Search,Plus,SlidersHorizontal,Sun,Moon,ArrowUp,X,ChevronLeft,Sparkles,Folder,ArrowDownWideNarrow,Check,Rows3,Settings2,CloudOff,Cloud,ArrowUpRight} from 'lucide-react';
+import type {IndexedAsset,SearchOutcome} from './services/picfinderEngine';
+import './gallery.css';
+
+type Props={
+ photos:IndexedAsset[],theme:'dark'|'light',toggle:()=>void,offline:boolean, switchMode:()=>void,
+ search:(q:string)=>void, busy:boolean, outcome:SearchOutcome|null,
+ upload:(files:File[])=>void, favorite:(id:string)=>void, open:(id:string)=>void,
+ tools:(page:'ask'|'db'|'simulator'|'api'|'code')=>void, premium:()=>void,
+ pro?:boolean,progress:string,local?:boolean,backup?:()=>void,aiError:boolean
+};
+function Intro(){
+ const [visible,show]=useState(()=>{try{return !sessionStorage.getItem('pf.intro')}catch{return false}});
+ useEffect(()=>{
+   if(!visible)return;
+   try{sessionStorage.setItem('pf.intro','1')}catch{}
+   const timeout=setTimeout(()=>show(false),matchMedia('(prefers-reduced-motion: reduce)').matches?220:1900);
+   return ()=>clearTimeout(timeout);
+ },[visible]);
+ return visible?<button className="pf-intro" onClick={()=>show(false)} onKeyDown={e=>{if(e.key==='Escape')show(false)}}>
+  <img src="./stars.svg" alt="PicFinder"/><span>Hoppa över</span>
+ </button>:null;
+}
+const sections=[['Bibliotek',Images],['Favoriter',Heart],['Album',LayoutGrid]] as const;
+const order=[7,0,2,5,8,9,4,3,6,1];
+export function Gallery(p:Props){
+ const [section,go]=useState(0), [album,select]=useState(''), [menu,settings]=useState(false);
+ const [sort,sortBy]=useState(false),[compact,density]=useState(false);
+ const [value,type]=useState(''), [submitted,commit]=useState('');
+ const input=useRef<HTMLInputElement>(null),file=useRef<HTMLInputElement>(null);
+ const [limit,more]=useState(80);
+ useEffect(()=>{
+   function key(e:KeyboardEvent){if(e.key==='Escape')settings(false)}
+   window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key);
+ },[]);
+ const entries=p.photos.map((a,i)=>({a,i}));
+ if(!sort) entries.sort((x,y)=>Number(y.a.isUserUpload||false)-Number(x.a.isUserUpload||false)||
+   (x.a.isUserUpload?x.i-y.i:order.indexOf(x.i-p.photos.length+10)-order.indexOf(y.i-p.photos.length+10)));
+ else entries.sort((x,y)=>y.a.creationDate.localeCompare(x.a.creationDate));
+ const all=entries.map(e=>e.a);
+ const groups=new Map<string,IndexedAsset[]>();
+ const hashes=new Map<string,number>();
+ for(const a of all)if(a.duplicateGroup)hashes.set(a.duplicateGroup,(hashes.get(a.duplicateGroup)||0)+1);
+ for(const a of all){
+  const names=[a.albumCategory||'Övrigt',a.personOrPet,a.isUserUpload?'Importerade':null,
+    (hashes.get(a.duplicateGroup||'')||0)>1?'Dubbletter':null];
+  for(const name of new Set(names))if(name){if(!groups.has(name))groups.set(name,[]);groups.get(name)!.push(a)}
+ }
+ const scoped=album?groups.get(album)||[]:section===1?all.filter(a=>a.isFavorite):all;
+ const result=submitted&&submitted===p.outcome?.query?p.outcome:null;
+ const byId=new Map(scoped.map(a=>[a.localIdentifier,a]));
+ const filtered=result?result.results.map(r=>byId.get(r.id)).filter((a):a is IndexedAsset=>!!a):
+ scoped.filter(a=>!value.trim()||value.trim().toLowerCase().split(/\s+/).every(word=>[a.title,a.albumCategory,a.personOrPet,a.searchDocument,a.creationDate,a.ocrText].join(' ').toLowerCase().includes(word)));
+ function clear(){type('');commit('');more(80)}
+ function submit(e:React.FormEvent){e.preventDefault();if(!value.trim()||p.busy)return;commit(value.trim());p.search(value.trim())}
+ const albums=section===2&&!album&&!value;
+ const showcase=!compact&&!sort&&!section&&!value&&filtered.length>=5;
+ const title=album||sections[section][0];
+ return <div className="pf" data-theme={p.theme} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();p.upload(Array.from(e.dataTransfer.files))}}>
+ <Intro/><header className="pf-head">
+  <button className="pf-brand" onClick={()=>{go(0);select('');clear()}}><img src="./stars.svg" alt=""/>PicFinder{p.pro&&<small>PRO</small>}</button>
+  <nav aria-label="Bilder">{sections.map(([name,Icon],i)=><button key={name} aria-current={section===i?'page':undefined} onClick={()=>{go(i);select('');clear()}}><Icon size={18}/>{name}</button>)}</nav>
+  <div className="pf-actions">
+   <button className="pf-round" aria-label="Inställningar" onClick={()=>settings(true)}><SlidersHorizontal size={19}/></button>
+   <button className="pf-add" aria-label="Lägg till bilder" onClick={()=>file.current?.click()}><Plus size={21}/><span>Lägg till</span></button>
+   <input hidden ref={file} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]));e.target.value='';go(0);select('');clear()}}/>
+  </div>
+ </header>
+ <main key={title} aria-busy={p.busy}>
+ {album&&<button className="pf-back" onClick={()=>{select('');clear()}}><ChevronLeft/>Album</button>}
+ <div className="pf-line">
+  <div><h1>{title}</h1><p>{p.progress||(albums?groups.size+' album':scoped.length+' bilder')}{p.local?' · På den här enheten':all.length&&!all.some(a=>a.isUserUpload)?' · Exempelbilder':''}</p></div>
+  <div className="pf-actions">
+  {p.local&&<a href="https://picfinder-gfiq.onrender.com/" className="pf-link">PicFinder AI <ArrowUpRight size={17}/></a>}
+  {!albums&&<><button aria-label="Nyaste först" aria-pressed={sort} onClick={()=>sortBy(!sort)}><ArrowDownWideNarrow size={22}/></button>
+  <button aria-label="Ändra bildstorlek" aria-pressed={compact} onClick={()=>density(!compact)}>{compact?<LayoutGrid size={21}/>:<Rows3 size={21}/>}</button></>}
+  </div>
+ </div>
+ <form data-working={p.busy||!!p.progress} onSubmit={submit}><Search size={22}/><input ref={input} aria-label="Sök bilder" placeholder="Sök efter motiv, personer eller platser" enterKeyHint="search" value={value} onChange={e=>{type(e.target.value);commit('');more(80)}}/>
+ {value&&<button type="button" aria-label="Rensa" onClick={()=>{clear();input.current?.focus()}}><X size={19}/></button>}
+ <button type="submit" className="pf-send" aria-label="Sök" disabled={p.busy} onClick={()=>input.current?.focus()}>{p.busy?'…':<ArrowUp size={21}/>}</button></form>
+ {value&&<p role="status">{p.busy?'Söker…':filtered.length+' träffar · '+(result&&!result.textOnly?'AI-sökning':p.aiError?'Lokal sökning · AI är inte tillgänglig':'Lokal sökning')}</p>}
+ {p.busy&&!filtered.length?<div className="pf-grid" aria-label="Söker">{[1,2,3,4].map(n=><article key={n}/>)}</div>:albums?<div className="pf-albums">{Array.from(groups,([name,list])=><button key={name} onClick={()=>select(name)}><img alt="" src={list[0].thumbnailUrl||list[0].imageUrl}/><strong>{name}</strong><p>{list.length} bilder</p></button>)}</div>:
+ <div className={'pf-grid '+(compact?'pf-small':showcase?'pf-mosaic':'')}>{filtered.slice(0,limit).map((a,i)=><article key={a.localIdentifier}>
+ <button className="pf-photo" aria-label={'Öppna '+a.title} onClick={e=>{
+ const rect=e.currentTarget.getBoundingClientRect();
+ document.documentElement.style.setProperty('--pf-origin',(rect.left+rect.width/2)+'px '+(rect.top+rect.height/2)+'px');
+ p.open(a.localIdentifier)
+ }}><img onLoad={e=>e.currentTarget.classList.add('ready')} onError={e=>e.currentTarget.classList.add('ready')} loading={i<10?'eager':'lazy'} src={a.thumbnailUrl||a.imageUrl} alt={a.title}/></button>
+ <button className="pf-heart" aria-label={'Favorit '+a.title} aria-pressed={!!a.isFavorite} onClick={()=>p.favorite(a.localIdentifier)}><Heart size={20} fill={a.isFavorite?'white':'none'}/></button>
+ </article>)}</div>}
+ {!albums&&filtered.length>limit&&<button className="pf-add" onClick={()=>more(limit+80)}>Visa fler</button>}
+ {!p.busy&&!(albums?groups.size:filtered.length)&&<div className="pf-empty"><Images size={42}/><h2>{value?'Inga träffar':section===1?'Inga favoriter än':'Ditt bibliotek är tomt'}</h2><p>{value?'Prova ett annat sökord.':section===1?'Tryck på hjärtat på en bild för att spara den här.':'Välj bilder från kamerarullen eller dra dem hit.'}</p>{!section&&!value&&<button className="pf-add" onClick={()=>file.current?.click()}>Välj bilder</button>}</div>}
+ </main>
+ {menu&&<div className="pf-shade" onClick={()=>settings(false)}><section role="dialog" aria-modal="true" aria-label="Inställningar" onClick={e=>e.stopPropagation()}>
+ <div className="pf-line"><h2>Inställningar</h2><button className="pf-round" aria-label="Stäng" onClick={()=>settings(false)}><X/></button></div>
+ <button onClick={p.toggle}>{p.theme==='dark'?<Sun/>:<Moon/>}{p.theme==='dark'?'Ljust läge':'Mörkt läge'}</button>
+ {p.local?<button onClick={p.backup}><Folder/>Exportera kopia</button>:<>
+ <button onClick={p.switchMode}>{p.offline?<Cloud/>:<CloudOff/>}{p.offline?'Slå på AI-sökning':'Sök bara lokalt'}</button>
+ <button onClick={()=>{settings(false);p.premium()}}><Sparkles/>PicFinder Pro</button>
+ <button onClick={()=>p.tools('ask')}><Search/>Avancerad sökning och frågor</button>
+ <button onClick={()=>p.tools('db')}><Folder/>Bibliotek och säkerhetskopior</button>
+ <button onClick={()=>p.tools('simulator')}><Settings2/>Fler verktyg och administration</button>
+ <p>{p.aiError?'OpenAI svarar inte. Lokal sökning är tillgänglig.':p.offline?'Lokal sökning':'AI-sökning på'}</p></>}
+ </section></div>}
+ </div>
+}

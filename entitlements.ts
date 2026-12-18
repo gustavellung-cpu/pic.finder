@@ -35,6 +35,9 @@ export class Entitlements {
   active(holder:string,now=Date.now()){
     return !!this.db.prepare('SELECT 1 FROM plans WHERE holder=? AND until>?').get(holder,now);
   }
+  confirmed(id:string,holder:string){
+    return !!this.db.prepare('SELECT 1 FROM plans WHERE receipt=? AND holder=? AND sub IS NOT NULL AND until>?').get(digest(id),holder,Date.now());
+  }
   bind(id:string,holder:string,until=0){
     this.db.prepare('INSERT OR IGNORE INTO plans(receipt,holder,until) VALUES(?,?,?)').run(digest(id),holder,until);
   }

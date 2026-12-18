@@ -1,3 +1,5 @@
+import {Gallery} from './Gallery';
+import {PhotoDetailModal} from './components/PhotoDetailModal';
 import {aiFetch} from './aiFetch';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -109,7 +111,9 @@ function buildSampleAssetRecords(
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'ask' | 'simulator' | 'api' | 'code' | 'db'>('ask');
+  const [activeTab, setActiveTab] = useState<'gallery'|'ask'|'simulator'|'api'|'code'|'db'>('gallery');
+  const [detail,show]=useState('');
+  const [aiError,unavailable]=useState(false);
   const [libraries, setLibraries] = useState<PhotoLibrarySpace[]>(DEFAULT_PHOTO_LIBRARIES);
   const [activeLibraryId, setActiveLibraryId] = useState<string>(() => {
     try {
@@ -177,12 +181,7 @@ export default function App() {
     const saved = localStorage.getItem(LOCAL_STORAGE_THEME_KEY);
     return (saved as 'light' | 'dark') || 'dark';
   });
-  const [showAppearanceModal, setShowAppearanceModal] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1') {
-      return false;
-    }
-    return !localStorage.getItem(LOCAL_STORAGE_THEME_KEY);
-  });
+  const [showAppearanceModal, setShowAppearanceModal] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -208,7 +207,7 @@ export default function App() {
         {...a, embedding:undefined, embeddingModel:undefined, status:'pending' as const}), ...initialRecords];
       setAssets(combined);
       getStorageEstimate(combined).then((est) => active && setStorageInfo(est));
-      if (combined.some(a=>a.isUserUpload && a.status==='pending') && confirm('Analysera väntande bilder med OpenAI? Nedskalade bilder och sökdata skickas till servern.')) runIndexingQueue(combined);
+      if (!isOfflineMode && activeTab!=='gallery' && combined.some(a=>a.isUserUpload && a.status==='pending') && confirm('Analysera väntande bilder med OpenAI? Nedskalade bilder och sökdata skickas till servern.')) runIndexingQueue(combined);
     })();
     return () => {
       active = false;
@@ -280,7 +279,12 @@ export default function App() {
   useEffect(() => {
     fetch('/v1/health')
       .then((res) => res.json())
-      .then(() => setServerOnline(true))
+      .then(data => {
+        setServerOnline(true);
+        const invalid=!data.hasApiKey || data.modelAccess?.['text-embedding-3-large']==='http_401';
+        unavailable(invalid);
+        if(invalid)setIsOfflineMode(true);
+      })
       .catch(() => setServerOnline(false));
 
     void refreshPayoutStatus();
@@ -345,30 +349,33 @@ export default function App() {
     }
 
     if (checkoutState === 'success' && sessionId) {
+      setToastMessage('Bekräftar betalningen med Stripe…');
       let active = true;
       (async () => {
         try {
-          const res = await fetch(`/api/payments/verify-session?session_id=${encodeURIComponent(sessionId)}`);
-          const data = await res.json();
-          if (!active) return;
-
-          if (res.ok && data?.verified) {
-            if(!await refreshAccess()){
-              setToastMessage('Inväntar bekräftad Pro-behörighet. Betala inte igen.');
-              return;
-            }
+          let verified=false;
+          for(let retry=0;active&&retry<6;retry++){
+            if(retry)await new Promise(resolve=>setTimeout(resolve,1500));
+            if(!active)return;
+            const res=await fetch('/api/payments/verify-session?session_id='+encodeURIComponent(sessionId),{cache:'no-store'});
+            if(!res.ok)break;
+            if((await res.json()).verified===true){verified=true;break}
+          }
+          if(!active)return;
+          if(verified && await refreshAccess()){
             setShowPaywallModal(false);
             setToastMessage(`Betalning bekräftad! PicFinder Pro aktiverat (${PRO_PLAN_PRICE_SEK} kr/mån).`);
             void refreshPayoutStatus();
             void refreshRevenueSummary();
           } else {
-            setToastMessage(data?.message || 'Kunde inte verifiera Stripe-betalningen.');
+            setToastMessage('Ingen betalningsbekräftelse ännu. Betala inte igen.');
           }
         } catch {
           if (active) {
             setToastMessage('Nätverksfel vid verifiering av betalning.');
           }
         } finally {
+          if(!active)return;
           cleanUrl();
           setTimeout(() => setToastMessage(null), 4500);
         }
@@ -851,7 +858,7 @@ export default function App() {
     }
 
     if (
-      (data?.mode === 'live' || data?.mode === 'payment_link') &&
+      data?.mode === 'live' &&
       typeof data?.checkoutUrl === 'string' &&
       data.checkoutUrl
     ) {
@@ -1048,6 +1055,26 @@ export default function App() {
       }
 
       // Always read the latest assetsRef scoped to the active library after async API calls
+      // Build missing demo vectors only after an authorized, successful query.
+      const samples=assetsRef.current.filter(a=>!a.isUserUpload && a.analysis && !a.embedding?.length);
+      if(samples.length){
+        const docs=await Promise.all(samples.map(async a=>{
+          try{
+            const res=await aiFetch('/v1/embed',{method:'POST',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({texts:[buildSearchDocument(a.analysis!)],taskType:'RETRIEVAL_DOCUMENT',outputDimensionality:sampleDim})});
+            if(!res.ok)return;
+            const embedding=(await res.json()).vectors?.[0];
+            if(embedding?.length===sampleDim)return {id:a.localIdentifier,embedding};
+          }catch{}
+        }));
+        const updated=assetsRef.current.map(a=>{
+          const match=docs.find(d=>d?.id===a.localIdentifier);
+          return match?{...a,status:'indexed' as const,embedding:match.embedding,embeddingModel:'text-embedding-3-large'}:a;
+        });
+        assetsRef.current=updated;
+        setAssets(updated);
+        void persistSampleCache(updated);
+      }
       const latestAssets = filterAssetsByLibrary(assetsRef.current, activeLibraryIdRef.current);
       const candidates = latestAssets
         .filter((a) => a.status === 'indexed' && a.embedding && a.embedding.length === queryVector!.length)
@@ -1126,7 +1153,7 @@ export default function App() {
       setSearchOutcome({
         query,
         results: combinedResults,
-        textOnly: false,
+        textOnly: !candidates.length,
         intentMeta,
       });
     } catch (err: any) {
@@ -1406,7 +1433,7 @@ export default function App() {
     setAssets(updated);
     setImportProgress(null);
     await persistChangedAssets(importedAssets, updated, false);
-    setToastMessage(`${importedAssets.length} bilder sparades i biblioteket och indexeras nu.`);
+    setToastMessage(`${importedAssets.length} bilder sparades i biblioteket.`);
     setTimeout(() => setToastMessage(null), 3500);
     if (!isOfflineMode && confirm('Analysera bilderna med OpenAI? Nedskalade bilder, beskrivningar och sökdata skickas till servern.')) runIndexingQueue(updated);
   };
@@ -1545,6 +1572,22 @@ export default function App() {
           : 'bg-gradient-to-br from-[#05070E] via-[#090D19] to-[#060812] text-slate-100 selection:bg-blue-600 selection:text-white'
       }`}
     >
+      {activeTab==='gallery'?<>
+        <Gallery pro={subscription.isPro} photos={activeAssets} theme={theme} toggle={()=>handleSelectTheme(theme==='dark'?'light':'dark')}
+          offline={isOfflineMode} aiError={aiError} switchMode={()=>setIsOfflineMode(!isOfflineMode)}
+          busy={isSearching} search={handleSearch} outcome={searchOutcome}
+          progress={importProgress?'Importerar '+importProgress.done+' av '+importProgress.total:indexingPhase==='indexing'?'Analyserar '+indexingProgress.done+' av '+indexingProgress.total:''}
+          upload={handleImportFiles} favorite={handleToggleFavorite} open={show} tools={setActiveTab}
+          premium={()=>setShowPaywallModal(true)}/>
+        <PhotoDetailModal asset={activeAssets.find(a=>a.localIdentifier===detail)||null} allAssets={activeAssets} theme={theme}
+          onClose={()=>show('')} onToggleFavorite={handleToggleFavorite} onSelectAsset={a=>show(a.localIdentifier)}
+          onDeleteAsset={handleDeleteAsset} onRescanAsset={handleRescanAsset}
+          onNamePerson={(id,name)=>{
+            const next=assetsRef.current.map(a=>a.localIdentifier===id?{...a,personOrPet:name}:a);
+            setAssets(next);
+            void persistChangedAssets(next.filter(a=>a.localIdentifier===id),next,true);
+          }}/>
+      </>:<>
       {/* Ambient Apple Intelligence Refractive Light Fields */}
       {theme === 'light' ? (
         <>
@@ -1572,7 +1615,7 @@ export default function App() {
           {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveTab('ask')}
+            onClick={() => setActiveTab('gallery')} aria-label="Tillbaka till biblioteket"
             className="flex items-center gap-2.5 shrink-0 text-left focus:outline-none"
           >
             <div className="w-8 h-8 rounded-lg bg-slate-950 dark:bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
@@ -1914,7 +1957,7 @@ export default function App() {
             }}
           />
         )}
-      </main>
+      </main></>}
 
       {/* iOS Setup Assistant Style Appearance Modal */}
       <IosAppearanceModal
@@ -1937,32 +1980,12 @@ export default function App() {
 
       {/* Non-blocking Liquid Glass Toast */}
       {toastMessage && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl liquid-glass-dark text-white text-xs font-semibold flex items-center gap-2 shadow-2xl">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div role="status" data-paid={toastMessage.startsWith("Betalning bekräftad")} className="pf-toast fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl liquid-glass-dark text-white text-xs font-semibold flex items-center gap-2 shadow-2xl">
+          {toastMessage.startsWith("Betalning bekräftad")&&<CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Bottom informational footer */}
-      <footer
-        className={`relative z-10 border-t px-4 py-3 text-center text-xs flex flex-col sm:flex-row items-center justify-between max-w-7xl mx-auto w-full transition-colors ${
-          theme === 'light'
-            ? 'border-black/5 text-slate-500'
-            : 'border-white/5 text-slate-400'
-        }`}
-      >
-        <div className="flex items-center gap-2">
-          <span>Android-källkod sparad som</span>
-          <code className="text-blue-500 font-mono">/PicFinder.kt</code>
-          <span>och</span>
-          <code className="text-blue-500 font-mono">/android/PicFinder.kt</code>
-        </div>
-        <div className="flex items-center gap-3 mt-1 sm:mt-0">
-          <span>Kotlin / Android 10–15 / Jetpack Compose &amp; Play Billing</span>
-          <span className={theme === 'light' ? 'text-slate-300' : 'text-slate-700'}>·</span>
-          <span>Google Play Store · OpenAI AI</span>
-        </div>
-      </footer>
     </div>
   );
 }

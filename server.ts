@@ -138,10 +138,6 @@ interface PersistedPaymentsStore {
   revenueLedger?: RevenueTransaction[];
 }
 
-const verifiedStripeSessions = new Map<
-  string,
-  { subscriptionId?: string; customerEmail?: string; verifiedAt: string }
->();
 let ownerPayoutProfile: Omit<
   PayoutAccountSummary,
   'stripeConfigured' | 'webhookConfigured' | 'stripePublishableKey'
@@ -340,13 +336,8 @@ app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), (re
     const event = activeStripe.webhooks.constructEvent(req.body as Buffer, sig, stripeWebhookSecret);
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object as Stripe.Checkout.Session;
-      if (session.id) {
+      if (session.id && session.mode==='subscription' && session.payment_status==='paid') {
         const customerEmail = session.customer_details?.email || session.customer_email || undefined;
-        verifiedStripeSessions.set(session.id, {
-          subscriptionId: typeof session.subscription === 'string' ? session.subscription : undefined,
-          customerEmail,
-          verifiedAt: new Date().toISOString(),
-        });
         recordRevenueTransaction({
           id: session.id,
           amountOre: session.amount_total ?? PRO_PRICE_ORE,
@@ -2479,37 +2470,9 @@ app.post('/api/payments/create-checkout-session', async (req, res) => {
   }
 
   const activeStripe = await getActiveStripeClient();
-  const effectivePaymentLinkUrl = getEffectivePaymentLinkUrl();
-
-  if (!activeStripe && effectivePaymentLinkUrl) {
-    const linkUrl = new URL(effectivePaymentLinkUrl);
-    if (cleanEmail) {
-      linkUrl.searchParams.set('prefilled_email', cleanEmail);
-    }
-    return res.json({
-      mode: 'payment_link',
-      configured: true,
-      checkoutUrl: linkUrl.toString(),
-    });
-  }
-
-  if (!activeStripe) {
-    const previewTx = recordRevenueTransaction({
-      id: `preview_${crypto.randomUUID()}`,
-      amountOre: PRO_PRICE_ORE,
-      paymentMethod: selectedMethod,
-      buyerEmail: cleanEmail || undefined,
-      mode: 'preview',
-    });
-
-    return res.json({
-      mode: 'sandbox',
-      configured: false,
-      transaction: previewTx,
-      message: stripeRuntimeInvalid
-        ? 'STRIPE_SECRET_KEY i Secrets verkar vara en ogiltig exempelnyckel. Byt till din riktiga nyckel eller klistra in en Stripe Betallänk (0 kr draget).'
-        : 'STRIPE_SECRET_KEY eller Stripe Betallänk saknas ännu. Köpet visas i förhandsvisning (0 kr draget).',
-    });
+  // A standalone payment link cannot bind a subscription to this browser.
+  if (!activeStripe || !stripeWebhookSecret || (isProd && !/^(sk|rk)_live_/.test(stripeSecretKey))) {
+    return res.status(503).json({code:'CHECKOUT_UNAVAILABLE',message:'Kassan är tillfälligt stängd.'});
   }
 
   try {
@@ -2528,6 +2491,13 @@ app.post('/api/payments/create-checkout-session', async (req, res) => {
         (googlePayPaymentsProfileIdEnv ? maskGooglePaymentsProfileId(googlePayPaymentsProfileIdEnv) : 'not_set'),
     };
 
+    if(stripeProPriceId){
+      const price=await activeStripe.prices.retrieve(stripeProPriceId);
+      if(!price.active || price.currency!==PRO_CURRENCY || price.unit_amount!==PRO_PRICE_ORE ||
+        price.recurring?.interval!=='month' || price.recurring.interval_count!==1 ||
+        price.recurring.usage_type!=='licensed')
+        return res.status(503).json({code:'PRO_PRICE_MISMATCH'});
+    }
     const session = await activeStripe.checkout.sessions.create({
       mode: 'subscription',
       locale: 'sv',
@@ -2565,17 +2535,6 @@ app.post('/api/payments/create-checkout-session', async (req, res) => {
   } catch (err: any) {
     if (err?.statusCode === 401 || err?.type === 'StripeAuthenticationError') {
       stripeRuntimeInvalid = true;
-      if (effectivePaymentLinkUrl) {
-        const linkUrl = new URL(effectivePaymentLinkUrl);
-        if (cleanEmail) {
-          linkUrl.searchParams.set('prefilled_email', cleanEmail);
-        }
-        return res.json({
-          mode: 'payment_link',
-          configured: true,
-          checkoutUrl: linkUrl.toString(),
-        });
-      }
     }
     return res.status(502).json({
       code: 'STRIPE_ERROR',
@@ -2585,65 +2544,11 @@ app.post('/api/payments/create-checkout-session', async (req, res) => {
 });
 
 // GET /api/payments/verify-session (verifies completed Stripe Checkout session server-side)
-app.get('/api/payments/verify-session', async (req, res) => {
-  const sessionId = typeof req.query.session_id === 'string' ? req.query.session_id.trim() : '';
-  if (!/^cs_[a-zA-Z0-9_]+$/.test(sessionId)) {
-    return res.status(400).json({ verified: false, message: 'Ogiltigt Stripe sessions-ID.' });
-  }
-
-  const cached = verifiedStripeSessions.get(sessionId);
-  if (cached) {
-    recordRevenueTransaction({
-      id: sessionId,
-      amountOre: PRO_PRICE_ORE,
-      paymentMethod: 'card',
-      buyerEmail: cached.customerEmail,
-      mode: 'live',
-    });
-    return res.json({ verified: true, ...cached });
-  }
-
-  const activeStripe = await getActiveStripeClient();
-  if (!activeStripe) {
-    return res.status(503).json({ verified: false, message: 'Stripe är inte konfigurerat på servern.' });
-  }
-
-  try {
-    const session = await activeStripe.checkout.sessions.retrieve(sessionId);
-    const isPaid = session.payment_status === 'paid' || session.status === 'complete';
-    if (!isPaid) {
-      return res.status(402).json({
-        verified: false,
-        message: 'Betalningen är inte slutförd ännu.',
-      });
-    }
-
-    const record = {
-      subscriptionId: typeof session.subscription === 'string' ? session.subscription : undefined,
-      customerEmail: session.customer_details?.email || session.customer_email || undefined,
-      verifiedAt: new Date().toISOString(),
-    };
-    verifiedStripeSessions.set(sessionId, record);
-
-    recordRevenueTransaction({
-      id: sessionId,
-      amountOre: session.amount_total ?? PRO_PRICE_ORE,
-      paymentMethod: 'card',
-      buyerEmail: record.customerEmail,
-      mode: 'live',
-    });
-
-    return res.json({
-      verified: true,
-      ...record,
-      amountSek: session.amount_total ? Math.round(session.amount_total / 100) : 69,
-    });
-  } catch (err: any) {
-    return res.status(502).json({
-      verified: false,
-      message: err?.message || 'Kunde inte verifiera betalningen mot Stripe.',
-    });
-  }
+app.get('/api/payments/verify-session',pro.identity,(req,res)=>{
+  const id=req.query.session_id;
+  if(typeof id!=='string'||!/^cs_[A-Za-z0-9_]{1,250}$/.test(id))return res.status(400).json({verified:false});
+  const verified=pro.confirmed(id,res.locals.holder);
+  return res.json({verified,message:verified?undefined:'Betalningen är ännu inte bekräftad. Betala inte igen.'});
 });
 
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{

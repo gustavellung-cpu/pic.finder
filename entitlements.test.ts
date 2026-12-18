@@ -49,3 +49,13 @@ test('forged Pro flag and cookie rotation cannot bypass quota; rerank is bound a
  db.bind('paid','a',Date.now()+10000);
  assert.equal(run('/ask-library','a','q'),200);
 });
+
+test('return verification requires paid webhook and original browser',()=>{
+ const db=make();
+ db.bind('checkout','a');
+ assert.equal(db.confirmed('checkout','a'),false);
+ db.acceptedEvent({...event,created:Math.floor(Date.now()/1000)});
+ assert.equal(db.confirmed('checkout','a'),true);
+ assert.equal(db.confirmed('checkout','b'),false);
+ assert.equal(db.confirmed('different','a'),false);
+});
