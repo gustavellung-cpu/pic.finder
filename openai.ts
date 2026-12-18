@@ -23,6 +23,13 @@ async function inputPart(part:Part) {
   return {type:'input_image',image_url:'data:image/jpeg;base64,'+data.toString('base64')};
 }
 
+// Accept a pasted assignment, quoted value or a complete Bearer header.
+export function normalizeOpenAIKey(value?:string){
+  const key=(value||'').trim().replace(/^OPENAI_API_KEY\s*=\s*/i,'')
+    .replace(/^(['"])(.*)\1$/,'$2').replace(/^(?:Authorization:\s*)?Bearer\s+/i,'').trim();
+  return /[\r\n]/.test(key)?'':key;
+}
+
 export const VISION_MODEL='gpt-6.3-astra';
 export const EMBEDDING_MODEL='text-embedding-3-large';
 export const indexEffort=process.env.OPENAI_INDEX_EFFORT==='medium'?'medium':'low';

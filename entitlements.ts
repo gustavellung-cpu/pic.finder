@@ -97,7 +97,7 @@ export class Entitlements {
   status=(_req:Request,res:Response)=>{
     const {holder,network}=res.locals;
     const row=this.db.prepare('SELECT used FROM usage WHERE network=? AND reset>?').get(network,Date.now());
-    res.json({isPro:this.active(holder),searchesUsed:row?.used || 0});
+    res.json({isPro:res.locals.stripePro===true || this.active(holder),verificationPending:!!res.locals.retryPayment,searchesUsed:row?.used || 0});
   };
   consume(network:string,now:number){
     const reset=(Math.floor(now/day)+1)*day;
@@ -115,7 +115,7 @@ export class Entitlements {
     if(doc || ![ '/search/semantic','/ask-library','/ask-library/stream','/embed' ].includes(path)) return next();
     const {network,holder}=res.locals;
     const now=Date.now();
-    if(this.active(holder,now)) return next();
+    if(res.locals.stripePro===true || this.active(holder,now)) return next();
     const query=digest(String(body.query||'').trim());
     const ticket=req.get('X-PicFinder-Rerank');
     if(semantic && body.rerank && ticket && this.db.prepare('DELETE FROM passes WHERE ticket=? AND holder=? AND query=? AND until>?').run(digest(ticket),holder,query,now).changes) return next();

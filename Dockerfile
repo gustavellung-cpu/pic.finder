@@ -12,7 +12,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json tsconfig.json server.ts openai.ts entitlements.ts ./
+COPY package.json tsconfig.json server.ts openai.ts entitlements.ts stripePlans.ts ./
 COPY src/services/ src/services/
 COPY src/data/ src/data/
 RUN mkdir -p /app/data && chown node:node /app/data

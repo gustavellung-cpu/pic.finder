@@ -11,6 +11,8 @@ import type { PayoutAccountSummary } from '../services/payments';
 
 interface Props {
   isOpen: boolean;
+  waiting?:boolean;
+  onCheck?:()=>Promise<void>;
   theme: 'light' | 'dark';
   subscription: SubscriptionState;
   payoutStatus?: PayoutAccountSummary | null;
@@ -23,7 +25,7 @@ interface Props {
 }
 
 export const PaywallModal: React.FC<Props> = ({
-  isOpen,
+  isOpen,waiting,onCheck,
   theme,
   subscription,
   payoutStatus,
@@ -41,7 +43,7 @@ export const PaywallModal: React.FC<Props> = ({
     if(isOpen){setError('');dialog.current?.showModal()}
     else dialog.current?.close();
   },[isOpen]);
-  const ready=payoutStatus?.stripeConfigured && payoutStatus.webhookConfigured;
+  const ready=payoutStatus?.checkoutReady===true;
   const remaining=getRemainingFreeSearches(subscription);
   return <dialog ref={dialog} onCancel={onClose} aria-labelledby="plan-title"
     className={'pf-plan m-auto w-[min(92vw,410px)] rounded-[30px] p-7 shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-md '+(theme==='dark'?'bg-[#18182e] text-white':'bg-white text-slate-950')}>
@@ -55,15 +57,15 @@ export const PaywallModal: React.FC<Props> = ({
       <hr className="my-4 opacity-20"/>
       <strong>Pro · {PRO_PLAN_PRICE_SEK} kr/mån</strong><p>Obegränsade AI-sökningar och följdfrågor om bilderna.</p>
     </div>
-    {!subscription.isPro&&<p role="status" className="text-sm mb-4">{!payoutStatus?'Kontrollerar kassan…':ready?'Förnyas månadsvis. Välj kort eller Google Pay om det visas i Stripe Checkout.':'Kassan är tillfälligt stängd. Du kan fortsätta söka lokalt.'}</p>}
+    {!subscription.isPro&&<p role="status" className="text-sm mb-4">{waiting?'Slutför köpet i Stripe-fliken och återvänd hit. Vi kontrollerar betalningen automatiskt. Har du redan betalat ska du inte betala igen.':!payoutStatus?'Kontrollerar kassan…':ready?'Förnyas månadsvis. Välj kort eller Google Pay om det visas i Stripe Checkout.':'Kassan är tillfälligt stängd. Du kan fortsätta söka lokalt.'}</p>}
     {error&&<p role="alert" className="mb-3 text-sm">{error}</p>}
     <button disabled={busy} className="w-full cursor-pointer rounded-2xl bg-violet-600 hover:bg-violet-500 active:scale-95 transition text-white p-3 font-semibold disabled:opacity-60"
       onClick={async()=>{
-        if(subscription.isPro||!ready)return onClose();
+        if(subscription.isPro||(!ready&&!waiting))return onClose();
         setBusy(true);setError('');
-        try{await onActivatePro({paymentMethod:'card'})}
-        catch{setError('Kassan kunde inte öppnas. Försök igen senare.')}
+        try{if(waiting)await onCheck?.();else await onActivatePro({paymentMethod:'card'})}
+        catch(e){setError(e instanceof Error&&e.message==='POPUP'?'Tillåt en ny flik för Stripe och försök igen.':'Kassan kunde inte öppnas. Kontrollera din Pro-status innan du försöker igen.')}
         finally{setBusy(false)}
-      }}>{busy?'Öppnar Stripe…':subscription.isPro||!ready?'Tillbaka till biblioteket':'Fortsätt till Stripe'}</button>
+      }}>{waiting?'Kontrollera betalningen':busy?'Öppnar Stripe…':subscription.isPro||!ready?'Tillbaka till biblioteket':'Fortsätt till Stripe'}</button>
   </dialog>
 };

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import {OpenAIClient, VISION_MODEL, EMBEDDING_MODEL, strictSchema} from './openai.ts';
+import {normalizeOpenAIKey, OpenAIClient, VISION_MODEL, EMBEDDING_MODEL, strictSchema} from './openai.ts';
 
 test('strict mode covers nested arrays and objects',()=>{
   const result=strictSchema({type:'array',items:{type:'object',properties:{title:{type:'string'}}}});
@@ -40,4 +40,11 @@ test('embeddings receive only text at the selected dimension',async t=>{
 test('never echo provider error body',async t=>{
   t.mock.method(globalThis,'fetch',async()=>new Response('private',{status:401}));
   await assert.rejects(new OpenAIClient('mock').respond({model:VISION_MODEL,contents:'test',config:{}}),{message:'OpenAI HTTP 401'});
+});
+
+test('clean common pasted OpenAI configurations without changing raw values',()=>{
+  assert.equal(normalizeOpenAIKey('  OPENAI_API_KEY="fixture"  '),'fixture');
+  assert.equal(normalizeOpenAIKey('Authorization: Bearer fixture'),'fixture');
+  assert.equal(normalizeOpenAIKey('fixture'),'fixture');
+  assert.equal(normalizeOpenAIKey('a\nb'),'');
 });

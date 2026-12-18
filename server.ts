@@ -1,3 +1,4 @@
+import {StripePlans} from './stripePlans.ts';
 import {buildSearchDocument} from './src/services/picfinderEngine.ts';
 import {Entitlements} from './entitlements.ts';
 import express from 'express';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import Stripe from 'stripe';
 import { rateLimit } from 'express-rate-limit';
-import { OpenAIClient, VISION_MODEL, EMBEDDING_MODEL, indexEffort, searchEffort } from './openai.ts';
+import { normalizeOpenAIKey, OpenAIClient, VISION_MODEL, EMBEDDING_MODEL, indexEffort, searchEffort } from './openai.ts';
 import {
   blendNormalizedVectors,
   buildAnalyzeCacheKey,
@@ -125,7 +126,7 @@ function getActiveStripeSync(): Stripe | null {
   return rawStripeClient && !stripeRuntimeInvalid ? rawStripeClient : null;
 }
 
-const PAYMENTS_DATA_DIR = path.resolve(__dirname, 'data');
+const PAYMENTS_DATA_DIR = path.resolve(process.env.PICFINDER_DATA_DIR || path.join(__dirname,'data'));
 const PAYMENTS_STORE_PATH = path.resolve(PAYMENTS_DATA_DIR, 'payments-store.json');
 
 interface PersistedPaymentsStore {
@@ -309,23 +310,36 @@ function recordRevenueTransaction(params: {
   return tx;
 }
 
-// Separate authorization layer. Payment routes and provider calls stay unchanged.
+// Read-only key is never used for charging a customer or modifying Stripe.
+const readKey=process.env.STRIPE_READ_KEY?.trim()||'';
+const reader=(isProd ? /^rk_live_/ : /^rk_test_/).test(readKey)
+  ? new Stripe(readKey,{timeout:6500,maxNetworkRetries:1}) : null;
+const linkId=process.env.STRIPE_PRO_PAYMENT_LINK_ID?.trim()||'';
+const plans=new StripePlans(reader,{
+  key:process.env.SESSION_SIGNING_SECRET?.trim()||'',production:isProd,
+  link:linkId,price:stripeProPriceId,url:stripePaymentLinkEnv
+});
+const canUseAI=()=>modelAccess[VISION_MODEL]==='available' && modelAccess[EMBEDDING_MODEL]==='available';
+// The production receiver can be deployed and tested before enabling purchases.
+const checkoutEnabled=!isProd || process.env.PRO_CHECKOUT_ENABLED==='true';
+const canOpenLink=async()=>Boolean(checkoutEnabled && stripeWebhookSecret && canUseAI() && await plans.ready());
+
 if (process.env.RENDER === 'true') app.set('trust proxy', 1);
 const proDir=process.env.PICFINDER_DATA_DIR || PAYMENTS_DATA_DIR;
 fs.mkdirSync(proDir,{recursive:true,mode:0o700});
 const pro = new Entitlements(path.join(proDir,'access.sqlite'),isProd,sessionSigningSecret,
   googlePayEnv==='PRODUCTION' && /^(sk|rk)_live_/.test(stripeSecretKey));
-app.get('/api/access',pro.identity,pro.status);
+app.get('/api/access',rateLimit({windowMs:60000,limit:120}),pro.identity,plans.restore,pro.status);
+app.use('/api/payments/create-checkout-session',rateLimit({windowMs:60000,limit:8}));
 app.use(['/api/payments/google-pay-charge','/api/payments/create-checkout-session'],pro.identity);
 app.use('/api/payments',pro.observe);
 
 // Stripe Webhook MUST receive raw Buffer BEFORE express.json() parses body
 app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), (req, res) => {
-  const activeStripe = getActiveStripeSync();
-  if (!activeStripe || !stripeWebhookSecret) {
+  if (!stripeWebhookSecret) {
     return res.status(503).json({
       code: 'WEBHOOK_NOT_CONFIGURED',
-      message: 'STRIPE_SECRET_KEY eller STRIPE_WEBHOOK_SECRET saknas på servern.',
+      message: 'Webhooken är inte konfigurerad.',
     });
   }
   const sig = req.headers['stripe-signature'];
@@ -333,10 +347,12 @@ app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), (re
     return res.status(400).json({ code: 'MISSING_SIGNATURE', message: 'Saknar stripe-signature header.' });
   }
   try {
-    const event = activeStripe.webhooks.constructEvent(req.body as Buffer, sig, stripeWebhookSecret);
+    const event = Stripe.webhooks.constructEvent(req.body as Buffer, sig, stripeWebhookSecret);
+    if(event.livemode!==isProd)return res.status(400).json({code:'WRONG_MODE'});
+    plans.notify(event);
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object as Stripe.Checkout.Session;
-      if (session.id && session.mode==='subscription' && session.payment_status==='paid') {
+      if (session.id && session.mode==='subscription' && session.payment_status==='paid' && session.currency===PRO_CURRENCY && session.amount_total===PRO_PRICE_ORE && (!linkId || session.payment_link===linkId)) {
         const customerEmail = session.customer_details?.email || session.customer_email || undefined;
         recordRevenueTransaction({
           id: session.id,
@@ -348,7 +364,7 @@ app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), (re
       }
     } else if (event.type === 'invoice.paid') {
       const invoice = event.data.object as Stripe.Invoice;
-      if (invoice.id) {
+      if (invoice.id && invoice.billing_reason==='subscription_cycle' && invoice.currency===PRO_CURRENCY && invoice.amount_paid===PRO_PRICE_ORE) {
         recordRevenueTransaction({
           id: invoice.id,
           amountOre: invoice.amount_paid ?? PRO_PRICE_ORE,
@@ -360,22 +376,22 @@ app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), (re
     }
     return res.json({ received: true });
   } catch (err: any) {
-    return res.status(400).json({
-      code: 'INVALID_SIGNATURE',
-      message: err?.message || 'Ogiltig webhook-signatur.',
-    });
+    if(err?.type==='StripeSignatureVerificationError' || err instanceof SyntaxError)
+      return res.status(400).json({code:'INVALID_SIGNATURE'});
+    return res.status(503).json({code:'WEBHOOK_RETRY'});
   }
 });
 
 // Support large payloads for base64 image data
 
-const apiKey = process.env.OPENAI_API_KEY?.trim();
+const apiKey = normalizeOpenAIKey(process.env.OPENAI_API_KEY);
 const ai = apiKey ? new OpenAIClient(apiKey) : null;
 // Probe model availability once per start, without sending user data or generating tokens.
 const modelAccess:Record<string,string>={};
+let openaiAuth:'missing'|'checking'|'rejected'|'invalid_format'|'accepted'|'unavailable'=apiKey?'checking':'missing';
 async function checkModels(){
   if(!apiKey) return;
-  for (const model of [VISION_MODEL,EMBEDDING_MODEL]){
+  await Promise.all([VISION_MODEL,EMBEDDING_MODEL].map(async model=>{
     try{
       const response=await fetch('https://api.openai.com/v1/models/'+encodeURIComponent(model),{
         headers:{Authorization:'Bearer '+apiKey},signal:AbortSignal.timeout(10000),redirect:'error'
@@ -383,7 +399,9 @@ async function checkModels(){
       modelAccess[model]=response.ok ? 'available' : 'http_'+response.status;
       await response.body?.cancel();
     }catch{modelAccess[model]='unreachable'}
-  }
+  }));
+  openaiAuth=canUseAI()?'accepted':Object.values(modelAccess).includes('http_401')?
+    (/^sk-[a-zA-Z0-9_-]{20,}$/.test(apiKey)?'rejected':'invalid_format'):'unavailable';
 }
 void checkModels();
 const access = process.env.AI_ACCESS_CODE?.trim();
@@ -402,12 +420,17 @@ app.use('/v1', rateLimit({windowMs:60000,limit:180}), (req,res,next)=>{
     return res.sendStatus(403);
   if (!req.is('application/json')) return res.sendStatus(415);
   const digest=(v:string)=>crypto.createHash('sha256').update(v).digest();
-  if(access && !crypto.timingSafeEqual(digest(req.get('Authorization')||''),digest('Bearer '+access)))
-    return res.status(401).json({message:'Kontrollera åtkomstkoden för AI.'});
-  next();
+  const validCode=!access || crypto.timingSafeEqual(digest(req.get('Authorization')||''),digest('Bearer '+access));
+  pro.identity(req,res,()=>void plans.restore(req,res,()=>{
+    if(!validCode && !res.locals.stripePro && !pro.active(res.locals.holder))
+      return res.status(401).json({message:'Kontrollera åtkomstkoden för AI.'});
+    if(Object.values(modelAccess).includes('http_401'))
+      return res.status(503).json({code:'API_KEY_INVALID',message:'OpenAI kunde inte autentisera servern.'});
+    next();
+  }));
 },express.json({limit:'12mb'}), (req,res,next)=>{
   if(req.method!=='POST' || !ai) return next();
-  pro.identity(req,res,()=>pro.guard(req,res,next));
+  pro.guard(req,res,next);
 });
 app.use(express.json({limit:'50mb'}));
 app.use(express.urlencoded({extended:true,limit:'50mb'}));
@@ -702,6 +725,7 @@ app.get('/v1/health', (_req, res) => {
   res.json({
     status: 'ok',
     modelAccess,
+    openaiAuth,
     requiresAccess: Boolean(access),
     hasApiKey: Boolean(apiKey),
     serverTime: new Date().toISOString(),
@@ -1984,14 +2008,18 @@ app.get('/api/payments/payout-status', async (req, res) => {
     recipientConfigured,
   });
 
+  res.set('Cache-Control','private, no-store');
+  const stripeRecoveryReady=await plans.ready();
+  const checkoutReady=Boolean(checkoutEnabled && stripeWebhookSecret && canUseAI() &&
+    (linkId ? stripeRecoveryReady : activeStripe && process.env.RENDER!=='true'));
   const publicSummary: PayoutAccountSummary = {
+    checkoutReady, stripeRecoveryReady,
     payoutMode: ownerPayoutProfile?.payoutMode || 'google_pay',
     stripeConfigured: Boolean(activeStripe),
-    webhookConfigured: Boolean(activeStripe && stripeWebhookSecret),
+    webhookConfigured: Boolean(stripeWebhookSecret),
     stripeKeyInvalid: stripeRuntimeInvalid || undefined,
-    canReceiveRealMoney: readiness.canReceiveRealMoney,
-    readinessMode: readiness.readinessMode,
-    paymentLinkUrl: effectivePaymentLinkUrl || undefined,
+    canReceiveRealMoney: checkoutReady,
+    readinessMode: checkoutReady?readiness.readinessMode:'preview',
     ownerLockEnabled: lockEnabled,
     ownerPasscodeSource,
     googlePayConfigured,
@@ -2274,7 +2302,7 @@ app.post('/api/payments/payout-config', (req, res) => {
       ok: true,
       payout: {
         stripeConfigured: Boolean(activeStripe),
-        webhookConfigured: Boolean(activeStripe && stripeWebhookSecret),
+        webhookConfigured: Boolean(stripeWebhookSecret),
         stripeKeyInvalid: stripeRuntimeInvalid || undefined,
         canReceiveRealMoney: readiness.canReceiveRealMoney,
         readinessMode: readiness.readinessMode,
@@ -2355,7 +2383,7 @@ app.post('/api/payments/payout-config', (req, res) => {
     ok: true,
     payout: {
       stripeConfigured: Boolean(activeStripe),
-      webhookConfigured: Boolean(activeStripe && stripeWebhookSecret),
+      webhookConfigured: Boolean(stripeWebhookSecret),
       stripeKeyInvalid: stripeRuntimeInvalid || undefined,
       canReceiveRealMoney: readiness.canReceiveRealMoney,
       readinessMode: readiness.readinessMode,
@@ -2459,7 +2487,7 @@ app.post('/api/payments/google-pay-charge', async (req, res) => {
 });
 
 // POST /api/payments/create-checkout-session (creates 69 kr/mån SEK recurring Stripe Checkout OR routes to Stripe Payment Link)
-app.post('/api/payments/create-checkout-session', async (req, res) => {
+app.post('/api/payments/create-checkout-session', plans.restore, async (req, res) => {
   if (!verifySameOriginPost(req, res)) return;
 
   const { email, paymentMethod } = req.body || {};
@@ -2469,8 +2497,15 @@ app.post('/api/payments/create-checkout-session', async (req, res) => {
     return res.status(400).json({ code: 'INVALID_EMAIL', message: 'Ange en giltig e-postadress för kvitto.' });
   }
 
+  if(!checkoutEnabled)return res.status(503).json({code:'CHECKOUT_UNAVAILABLE'});
+  if(res.locals.retryPayment)return res.status(503).json({code:'VERIFY_LATER'});
+  if(res.locals.stripePro || pro.active(res.locals.holder))return res.status(409).json({code:'ALREADY_PRO'});
+  if(linkId){
+    if(!await canOpenLink())return res.status(503).json({code:'CHECKOUT_UNAVAILABLE'});
+    return res.json({mode:'linked',checkoutUrl:plans.begin(res)});
+  }
+  if(process.env.RENDER==='true'||!canUseAI())return res.status(503).json({code:'CHECKOUT_UNAVAILABLE'});
   const activeStripe = await getActiveStripeClient();
-  // A standalone payment link cannot bind a subscription to this browser.
   if (!activeStripe || !stripeWebhookSecret || (isProd && !/^(sk|rk)_live_/.test(stripeSecretKey))) {
     return res.status(503).json({code:'CHECKOUT_UNAVAILABLE',message:'Kassan är tillfälligt stängd.'});
   }

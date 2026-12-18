@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test": "node --import tsx --test src/services/*.test.ts openai.test.ts entitlements.test.ts",
+    "test": "node --import tsx --test src/services/*.test.ts openai.test.ts entitlements.test.ts stripePlans.test.ts",
+    "test:integration": "node smoke.mjs && node --import tsx payments.smoke.mjs",
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build": "vite build",

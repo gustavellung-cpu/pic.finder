@@ -16,3 +16,4 @@
 !entitlements.ts
 !server.ts
 !openai.ts
+!stripePlans.ts

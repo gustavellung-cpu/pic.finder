@@ -8,6 +8,8 @@ export interface PayoutAccountSummary {
   payoutMode: PayoutDestinationMode;
   stripeConfigured: boolean;
   webhookConfigured: boolean;
+  checkoutReady?: boolean;
+  stripeRecoveryReady?: boolean;
   canReceiveRealMoney?: boolean;
   readinessMode?: PaymentReadinessMode;
   paymentLinkUrl?: string;

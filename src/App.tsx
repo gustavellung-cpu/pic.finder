@@ -1,6 +1,6 @@
 import {Gallery} from './Gallery';
 import {PhotoDetailModal} from './components/PhotoDetailModal';
-import {aiFetch} from './aiFetch';
+import {aiFetch,setPaidSession} from './aiFetch';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Smartphone,
@@ -281,7 +281,7 @@ export default function App() {
       .then((res) => res.json())
       .then(data => {
         setServerOnline(true);
-        const invalid=!data.hasApiKey || data.modelAccess?.['text-embedding-3-large']==='http_401';
+        const invalid=!data.hasApiKey || Object.values(data.modelAccess||{}).includes('http_401');
         unavailable(invalid);
         if(invalid)setIsOfflineMode(true);
       })
@@ -295,6 +295,7 @@ export default function App() {
     });
   }, []);
 
+  const [waitingForStripe,setWaitingForStripe]=useState(false);
   const refreshAccess = async () => {
     const next=createInitialSubscriptionState();
     try {
@@ -305,6 +306,7 @@ export default function App() {
         next.searchesUsed=Number(data.searchesUsed)||0;
       }
     } catch { /* Offline clients have local search only. */ }
+    setPaidSession(next.isPro);
     subscriptionRef.current=next;
     setSubscription(next);
     return next.isPro;
@@ -324,6 +326,20 @@ export default function App() {
       window.removeEventListener('pf-denied',denied);
     };
   },[]);
+
+  useEffect(()=>{
+    if(!waitingForStripe)return;
+    if(subscription.isPro){
+      setWaitingForStripe(false);
+      setShowPaywallModal(false);
+      setToastMessage('Betalning bekräftad! PicFinder Pro är aktivt.');
+      setTimeout(()=>setToastMessage(null),5000);
+      return;
+    }
+    const timer=setInterval(()=>{if(!document.hidden)void refreshAccess()},4000);
+    const stop=setTimeout(()=>setWaitingForStripe(false),180000);
+    return ()=>{clearInterval(timer);clearTimeout(stop)};
+  },[waitingForStripe,subscription.isPro]);
 
   // Verify returning Stripe Checkout session server-side before activating Pro
   useEffect(() => {
@@ -840,33 +856,32 @@ export default function App() {
       }
     }
 
-    const res = await fetch('/api/payments/create-checkout-session', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-      body: JSON.stringify({
-        email: options.email,
-        paymentMethod: options.paymentMethod,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data?.message || 'Kunde inte starta betalningen.');
-    }
-
-    if (
-      data?.mode === 'live' &&
-      typeof data?.checkoutUrl === 'string' &&
-      data.checkoutUrl
-    ) {
-      window.location.assign(data.checkoutUrl);
-      return;
-    }
-
-    throw new Error('Förhandsvisning ger inte Pro. Ingen betalning har genomförts.');
+    const linked=payoutStatus?.stripeRecoveryReady;
+    const tab=linked?window.open('about:blank','_blank'):null;
+    if(linked&&!tab)throw new Error('POPUP');
+    if(tab)tab.opener=null;
+    try{
+      const res = await fetch('/api/payments/create-checkout-session', {
+        method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
+        body:JSON.stringify({email:options.email,paymentMethod:options.paymentMethod})
+      });
+      const data=await res.json();
+      if(!res.ok){
+        if(res.status===409)await refreshAccess();
+        throw new Error(data.code||'CHECKOUT_UNAVAILABLE');
+      }
+      const url=new URL(data.checkoutUrl);
+      if(data.mode==='linked' && url.origin==='https://buy.stripe.com' && tab){
+        tab.location.replace(url.href);
+        setWaitingForStripe(true);
+        return;
+      }
+      if(data.mode==='live' && url.origin==='https://checkout.stripe.com' && !tab){
+        window.location.assign(url.href);
+        return;
+      }
+      throw new Error('CHECKOUT_UNAVAILABLE');
+    }catch(error){tab?.close();throw error}
   };
 
   const handleSavePayoutConfig = async (payload: {
@@ -1031,6 +1046,9 @@ export default function App() {
         });
 
         if(semRes.status===402) return;
+        if(!semRes.ok && (await semRes.clone().json().catch(()=>({}))).code==='API_KEY_INVALID'){
+          unavailable(true);setIsOfflineMode(true);
+        }
         rerankTicket=semRes.headers.get('X-PicFinder-Rerank') || '';
         if (semRes.ok) {
           const semData = await semRes.json();
@@ -1969,7 +1987,7 @@ export default function App() {
 
       {/* PicFinder Pro Paywall Modal (69 kr/mån) */}
       <PaywallModal
-        isOpen={showPaywallModal}
+        isOpen={showPaywallModal} waiting={waitingForStripe} onCheck={async()=>{await refreshAccess()}}
         theme={theme}
         subscription={subscription}
         payoutStatus={payoutStatus}
