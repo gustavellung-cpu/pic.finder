@@ -1,6 +1,8 @@
 import {Gallery} from './Gallery';
 import {PhotoDetailModal} from './components/PhotoDetailModal';
-import {aiFetch,setPaidSession} from './aiFetch';
+import {useDeviceIndex} from './services/useDeviceIndex';
+import {DEVICE_MODEL,COLOR_MODEL} from './services/deviceVision';
+import {aiFetch,setPaidSession,enableCloudAI} from './aiFetch';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Smartphone,
@@ -138,7 +140,15 @@ export default function App() {
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
   const [storageInfo, setStorageInfo] = useState<StorageEstimateInfo | null>(null);
   const [pauseReason, setPauseReason] = useState('');
-  const [isOfflineMode, setIsOfflineMode] = useState(false);
+  const [isOfflineMode, setIsOfflineMode] = useState(true);
+  const localIndex=useDeviceIndex(assets,setAssets,isOfflineMode);
+  const switchMode=()=>{
+    if(isOfflineMode && !confirm('Slå på OpenAI för den här sessionen? Sökningar och valda bilder kan skickas till servern och förbruka API-krediter.'))return;
+    enableCloudAI(isOfflineMode);
+    setIsOfflineMode(!isOfflineMode);
+    setSearchOutcome(null);
+  };
+  useEffect(()=>{enableCloudAI(!isOfflineMode)},[isOfflineMode]);
   const [serverOnline, setServerOnline] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionState>(() => createInitialSubscriptionState());
@@ -203,7 +213,7 @@ export default function App() {
         setLibraries(savedLibraries);
       }
       const initialRecords = buildSampleAssetRecords(sampleCache);
-      const combined = [...savedUploads.map(a => a.embeddingModel === 'text-embedding-3-large' && a.analysis ? a :
+      const combined = [...savedUploads.map(a => (a.embeddingModel === 'text-embedding-3-large' || a.analysisModel===DEVICE_MODEL || a.analysisModel===COLOR_MODEL) && a.analysis ? a :
         {...a, embedding:undefined, embeddingModel:undefined, status:'pending' as const}), ...initialRecords];
       setAssets(combined);
       getStorageEstimate(combined).then((est) => active && setStorageInfo(est));
@@ -521,7 +531,8 @@ export default function App() {
 
     async function indexSingleItem(item: IndexedAsset) {
       try {
-        let analysis = item.analysis;
+        const isLocal=item.analysisModel===DEVICE_MODEL || item.analysisModel===COLOR_MODEL;
+        let analysis = isLocal?undefined:item.analysis;
         let documentProof=item.documentProof;
         let ocrText = item.ocrText || '';
         let doc = item.searchDocument;
@@ -989,7 +1000,6 @@ export default function App() {
     Object.entries(details)
       .filter(([, info]) => !info.excludedHit && info.score > 0)
       .sort((a, b) => b[1].score - a[1].score)
-      .slice(0, 250)
       .map(([id, info]) => ({
         id,
         semantic: 0,
@@ -1008,9 +1018,8 @@ export default function App() {
     }
 
     const initialAssets = filterAssetsByLibrary(assetsRef.current, activeLibraryIdRef.current);
-    const localDetails = computeLexicalDetails(query, initialAssets);
-
     if (isOfflineMode) {
+      const localDetails = computeLexicalDetails(query, initialAssets);
       setSearchOutcome({
         query,
         results: buildLexicalFallbackResults(localDetails),
@@ -1020,6 +1029,7 @@ export default function App() {
     }
 
     setIsSearching(true);
+    let fallbackReason='AI är inte tillgänglig';
     try {
       const sampleDim =
         initialAssets.find((a) => a.embedding && a.embedding.length > 0)?.embedding?.length ||
@@ -1046,8 +1056,12 @@ export default function App() {
         });
 
         if(semRes.status===402) return;
-        if(!semRes.ok && (await semRes.clone().json().catch(()=>({}))).code==='API_KEY_INVALID'){
-          unavailable(true);setIsOfflineMode(true);
+        if(!semRes.ok){
+          const failure=await semRes.json().catch(()=>({}));
+          if(failure.code==='API_KEY_INVALID'){unavailable(true);setIsOfflineMode(true)}
+          if(failure.code==='OPENAI_QUOTA')fallbackReason='OpenAI-kvoten är slut';
+          else if(semRes.status===429)fallbackReason='AI har nått sin anropsgräns';
+          else if(semRes.status===401)fallbackReason='AI-sökning kräver åtkomst';
         }
         rerankTicket=semRes.headers.get('X-PicFinder-Rerank') || '';
         if (semRes.ok) {
@@ -1065,7 +1079,7 @@ export default function App() {
           };
         }
       } catch (semErr) {
-        console.warn('Semantic intent search failed, falling back to /v1/embed:', semErr);
+        console.warn('AI-sökningen kunde inte slutföras:', semErr);
       }
 
       if (!queryVector) {
@@ -1104,7 +1118,7 @@ export default function App() {
 
       // Include strong lexical hits for assets whose embedding vector is still finishing or mismatched dimension
       const pendingLexicalHits: SearchResult[] = Object.entries(enrichedDetails)
-        .filter(([id, info]) => !candidateIds.has(id) && !info.excludedHit && info.score >= 0.45)
+        .filter(([id, info]) => !candidateIds.has(id) && !info.excludedHit && info.score > 0)
         .map(([id, info]) => ({
           id,
           semantic: 0,
@@ -1127,6 +1141,7 @@ export default function App() {
             .map((a) => ({
               id: a.localIdentifier,
               title: a.title,
+              creationDate: a.creationDate,
               searchDocument: a.searchDocument || a.descriptionText || '',
               ocrText: a.ocrText || '',
               tags: a.analysis?.tags || [],
@@ -1183,6 +1198,7 @@ export default function App() {
       setSearchOutcome({
         query,
         results: buildLexicalFallbackResults(latestLocal),
+        fallbackReason,
         textOnly: true,
       });
     } finally {
@@ -1391,7 +1407,7 @@ export default function App() {
     setToastMessage(`${addedOrUpdated} bilder och ${mergedLibraries.length} bibliotek importerade från säkerhetskopia.`);
     setTimeout(() => setToastMessage(null), 4500);
 
-    if (mergedAssets.some((a) => a.status === 'pending')) {
+    if (!isOfflineMode && mergedAssets.some((a) => a.status === 'pending')) {
       if (confirm('Analysera väntande bilder med OpenAI?')) void runIndexingQueue(mergedAssets);
     }
     return { importedCount: addedOrUpdated };
@@ -1437,7 +1453,7 @@ export default function App() {
             status: 'pending' as const,
             isFavorite: false,
             isUserUpload: true,
-            albumCategory: targetLibId === 'work-docs' ? 'Dokument' : 'Resor',
+            albumCategory: targetLibId === 'work-docs' ? 'Dokument' : 'Importerade',
             mediaType: 'foto',
           } satisfies IndexedAsset;
         })
@@ -1592,14 +1608,14 @@ export default function App() {
     >
       {activeTab==='gallery'?<>
         <Gallery pro={subscription.isPro} photos={activeAssets} theme={theme} toggle={()=>handleSelectTheme(theme==='dark'?'light':'dark')}
-          offline={isOfflineMode} aiError={aiError} switchMode={()=>setIsOfflineMode(!isOfflineMode)}
+          offline={isOfflineMode} aiError={aiError} switchMode={switchMode} device={localIndex}
           busy={isSearching} search={handleSearch} outcome={searchOutcome}
           progress={importProgress?'Importerar '+importProgress.done+' av '+importProgress.total:indexingPhase==='indexing'?'Analyserar '+indexingProgress.done+' av '+indexingProgress.total:''}
           upload={handleImportFiles} favorite={handleToggleFavorite} open={show} tools={setActiveTab}
           premium={()=>setShowPaywallModal(true)}/>
         <PhotoDetailModal asset={activeAssets.find(a=>a.localIdentifier===detail)||null} allAssets={activeAssets} theme={theme}
           onClose={()=>show('')} onToggleFavorite={handleToggleFavorite} onSelectAsset={a=>show(a.localIdentifier)}
-          onDeleteAsset={handleDeleteAsset} onRescanAsset={handleRescanAsset}
+          onDeleteAsset={handleDeleteAsset} onRescanAsset={isOfflineMode?undefined:handleRescanAsset}
           onNamePerson={(id,name)=>{
             const next=assetsRef.current.map(a=>a.localIdentifier===id?{...a,personOrPet:name}:a);
             setAssets(next);
@@ -1826,7 +1842,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setIsOfflineMode(!isOfflineMode)}
+              onClick={switchMode}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors whitespace-nowrap ${
                 isOfflineMode
                   ? 'bg-amber-500/10 border-amber-500/40 text-amber-600 dark:text-amber-300'
@@ -1834,12 +1850,12 @@ export default function App() {
                   ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                   : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
               }`}
-              title="Växla mellan OpenAI AI Online och lokalt Offline-läge"
+              title="Växla mellan lokal AI och OpenAI"
             >
               {isOfflineMode ? (
                 <>
                   <WifiOff className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Offline-läge</span>
+                  <span>Lokal AI</span>
                 </>
               ) : (
                 <>

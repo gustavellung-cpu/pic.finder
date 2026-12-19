@@ -1,9 +1,10 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
 import {Images,Heart,LayoutGrid,Search,Plus,SlidersHorizontal,Sun,Moon,ArrowUp,X,ChevronLeft,Sparkles,Folder,ArrowDownWideNarrow,Check,Rows3,Settings2,CloudOff,Cloud,ArrowUpRight} from 'lucide-react';
-import type {IndexedAsset,SearchOutcome} from './services/picfinderEngine';
+import {computeLexicalScores, type IndexedAsset,type SearchOutcome} from './services/picfinderEngine';
 import './gallery.css';
 
 type Props={
+ device:{progress:string,failed:boolean,retry:()=>void},
  photos:IndexedAsset[],theme:'dark'|'light',toggle:()=>void,offline:boolean, switchMode:()=>void,
  search:(q:string)=>void, busy:boolean, outcome:SearchOutcome|null,
  upload:(files:File[])=>void, favorite:(id:string)=>void, open:(id:string)=>void,
@@ -48,12 +49,14 @@ export function Gallery(p:Props){
   for(const name of new Set(names))if(name){if(!groups.has(name))groups.set(name,[]);groups.get(name)!.push(a)}
  }
  const scoped=album?groups.get(album)||[]:section===1?all.filter(a=>a.isFavorite):all;
- const result=submitted&&submitted===p.outcome?.query?p.outcome:null;
+ const result=!p.offline&&submitted&&submitted===p.outcome?.query?p.outcome:null;
  const byId=new Map(scoped.map(a=>[a.localIdentifier,a]));
+ const preview=useDeferredValue(value.trim());
+ const scores=useMemo(()=>preview&&!result?computeLexicalScores(preview,p.photos):null,[preview,p.photos,result]);
  const filtered=result?result.results.map(r=>byId.get(r.id)).filter((a):a is IndexedAsset=>!!a):
- scoped.filter(a=>!value.trim()||value.trim().toLowerCase().split(/\s+/).every(word=>[a.title,a.albumCategory,a.personOrPet,a.searchDocument,a.creationDate,a.ocrText].join(' ').toLowerCase().includes(word)));
+   scores?scoped.filter(a=>scores[a.localIdentifier]>0).sort((a,b)=>scores[b.localIdentifier]-scores[a.localIdentifier]):scoped;
  function clear(){type('');commit('');more(80)}
- function submit(e:React.FormEvent){e.preventDefault();if(!value.trim()||p.busy)return;commit(value.trim());p.search(value.trim())}
+ function submit(e:React.FormEvent){e.preventDefault();if(!value.trim()||p.busy)return;commit(value.trim());if(!p.offline)p.search(value.trim())}
  const albums=section===2&&!album&&!value;
  const showcase=!compact&&!sort&&!section&&!value&&filtered.length>=5;
  const title=album||sections[section][0];
@@ -70,17 +73,18 @@ export function Gallery(p:Props){
  <main key={title} aria-busy={p.busy}>
  {album&&<button className="pf-back" onClick={()=>{select('');clear()}}><ChevronLeft/>Album</button>}
  <div className="pf-line">
-  <div><h1>{title}</h1><p>{p.progress||(albums?groups.size+' album':scoped.length+' bilder')}{p.local?' · På den här enheten':all.length&&!all.some(a=>a.isUserUpload)?' · Exempelbilder':''}</p></div>
+  <div><h1>{title}</h1><p>{p.progress||p.device.progress||(albums?groups.size+' album':scoped.length+' bilder')}{p.offline&&!p.device.progress?' · Lokal AI':''}{all.length&&!all.some(a=>a.isUserUpload)?' · Exempelbilder':''}</p></div>
   <div className="pf-actions">
   {p.local&&<a href="https://picfinder-gfiq.onrender.com/" className="pf-link">PicFinder AI <ArrowUpRight size={17}/></a>}
   {!albums&&<><button aria-label="Nyaste först" aria-pressed={sort} onClick={()=>sortBy(!sort)}><ArrowDownWideNarrow size={22}/></button>
   <button aria-label="Ändra bildstorlek" aria-pressed={compact} onClick={()=>density(!compact)}>{compact?<LayoutGrid size={21}/>:<Rows3 size={21}/>}</button></>}
   </div>
  </div>
- <form data-working={p.busy||!!p.progress} onSubmit={submit}><Search size={22}/><input ref={input} aria-label="Sök bilder" placeholder="Sök efter motiv, personer eller platser" enterKeyHint="search" value={value} onChange={e=>{type(e.target.value);commit('');more(80)}}/>
+ <form data-working={p.busy||!!p.progress||!!p.device.progress} onSubmit={submit}><Search size={22}/><input ref={input} aria-label="Sök bilder" placeholder="Sök efter motiv, personer eller platser" enterKeyHint="search" value={value} onChange={e=>{type(e.target.value);commit('');more(80)}}/>
  {value&&<button type="button" aria-label="Rensa" onClick={()=>{clear();input.current?.focus()}}><X size={19}/></button>}
  <button type="submit" className="pf-send" aria-label="Sök" disabled={p.busy} onClick={()=>input.current?.focus()}>{p.busy?'…':<ArrowUp size={21}/>}</button></form>
- {value&&<p role="status">{p.busy?'Söker…':filtered.length+' träffar · '+(result&&!result.textOnly?'AI-sökning':p.aiError?'Lokal sökning · AI är inte tillgänglig':'Lokal sökning')}</p>}
+ {p.device.failed&&p.offline&&!p.device.progress&&<p role="status">Lokal analys är ofullständig. <button onClick={p.device.retry}>Försök igen</button></p>}
+ {value&&<p role="status">{p.busy||p.device.progress?'Söker…':filtered.length+(filtered.length===1?' träff · ':' träffar · ')+(result&&!result.textOnly?'AI-sökning':result?.fallbackReason?'Lokal sökning · '+result.fallbackReason:p.offline?'Lokal sökning':'Lokal sökning · OpenAI är inte tillgängligt')}</p>}
  {p.busy&&!filtered.length?<div className="pf-grid" aria-label="Söker">{[1,2,3,4].map(n=><article key={n}/>)}</div>:albums?<div className="pf-albums">{Array.from(groups,([name,list])=><button key={name} onClick={()=>select(name)}><img alt="" src={list[0].thumbnailUrl||list[0].imageUrl}/><strong>{name}</strong><p>{list.length} bilder</p></button>)}</div>:
  <div className={'pf-grid '+(compact?'pf-small':showcase?'pf-mosaic':'')}>{filtered.slice(0,limit).map((a,i)=><article key={a.localIdentifier}>
  <button className="pf-photo" aria-label={'Öppna '+a.title} onClick={e=>{
@@ -91,18 +95,19 @@ export function Gallery(p:Props){
  <button className="pf-heart" aria-label={'Favorit '+a.title} aria-pressed={!!a.isFavorite} onClick={()=>p.favorite(a.localIdentifier)}><Heart size={20} fill={a.isFavorite?'white':'none'}/></button>
  </article>)}</div>}
  {!albums&&filtered.length>limit&&<button className="pf-add" onClick={()=>more(limit+80)}>Visa fler</button>}
- {!p.busy&&!(albums?groups.size:filtered.length)&&<div className="pf-empty"><Images size={42}/><h2>{value?'Inga träffar':section===1?'Inga favoriter än':'Ditt bibliotek är tomt'}</h2><p>{value?'Prova ett annat sökord.':section===1?'Tryck på hjärtat på en bild för att spara den här.':'Välj bilder från kamerarullen eller dra dem hit.'}</p>{!section&&!value&&<button className="pf-add" onClick={()=>file.current?.click()}>Välj bilder</button>}</div>}
+ {!p.busy&&!(albums?groups.size:filtered.length)&&<div className="pf-empty"><Images size={42}/><h2>{value?'Inga träffar':section===1?'Inga favoriter än':'Ditt bibliotek är tomt'}</h2><p>{value?'Prova färre detaljer eller sätt citattecken runt en exakt fras.':section===1?'Tryck på hjärtat på en bild för att spara den här.':'Välj bilder från kamerarullen eller dra dem hit.'}</p>{!section&&!value&&<button className="pf-add" onClick={()=>file.current?.click()}>Välj bilder</button>}</div>}
  </main>
  {menu&&<div className="pf-shade" onClick={()=>settings(false)}><section role="dialog" aria-modal="true" aria-label="Inställningar" onClick={e=>e.stopPropagation()}>
  <div className="pf-line"><h2>Inställningar</h2><button className="pf-round" aria-label="Stäng" onClick={()=>settings(false)}><X/></button></div>
  <button onClick={p.toggle}>{p.theme==='dark'?<Sun/>:<Moon/>}{p.theme==='dark'?'Ljust läge':'Mörkt läge'}</button>
  {p.local?<button onClick={p.backup}><Folder/>Exportera kopia</button>:<>
- <button onClick={p.switchMode}>{p.offline?<Cloud/>:<CloudOff/>}{p.offline?'Slå på AI-sökning':'Sök bara lokalt'}</button>
+ <button onClick={p.switchMode}>{p.offline?<Cloud/>:<CloudOff/>}{p.offline?'Slå på OpenAI':'Använd lokal AI'}</button>
  <button onClick={()=>{settings(false);p.premium()}}><Sparkles/>PicFinder Pro</button>
  <button onClick={()=>p.tools('ask')}><Search/>Avancerad sökning och frågor</button>
  <button onClick={()=>p.tools('db')}><Folder/>Bibliotek och säkerhetskopior</button>
  <button onClick={()=>p.tools('simulator')}><Settings2/>Fler verktyg och administration</button>
- <p>{p.aiError?'OpenAI svarar inte. Lokal sökning är tillgänglig.':p.offline?'Lokal sökning':'AI-sökning på'}</p></>}
+ </>}
+ <p>{p.offline?'Bilder analyseras på enheten utan API-krediter. Första gången hämtas modellen och dess körmiljö (cirka 19 MB).':p.aiError?'OpenAI svarar inte. Lokal sökning är tillgänglig.':'OpenAI är aktiverat för den här sessionen.'}</p>
  </section></div>}
  </div>
 }

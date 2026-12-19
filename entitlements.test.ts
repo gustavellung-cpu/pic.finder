@@ -36,7 +36,7 @@ test('forged Pro flag and cookie rotation cannot bypass quota; rerank is bound a
  function run(path:string,holder:string,query:string,rerank=false){
   let result=0;
   const req={method:'POST',path,body:{isPro:true,query,rerank},get:()=>ticket};
-  const res={locals:{holder,network:'n'},set:(_:string,value:string)=>{ticket=value},status:(code:number)=>{result=code;return {json:()=>{}}}};
+  const res={once:()=>{},locals:{holder,network:'n'},set:(_:string,value:string)=>{ticket=value},status:(code:number)=>{result=code;return {json:()=>{}}}};
   db.guard(req as any,res as any,()=>{result=200});return result;
  }
  assert.equal(run('/search/semantic','a','cat'),200);
