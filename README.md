@@ -38,6 +38,12 @@ Express serverar hela appen med dist, /v1 och /api på samma ursprung. render.ya
 
 IndexedDB tillhör webbläsaren och ursprunget. Exportera biblioteket före adressbyte och importera säkerhetskopian på den nya adressen. Gamla vektorer kräver ny indexering.
 
+## Söka i biblioteket
+
+Pröva ”hund med gul tulpan”, ”katt med gröna ögon”, ”svart bil utan snö” eller ”Buster juli 2026”. Använd citattecken runt en sammanhängande fras i titel eller läsbar text, till exempel "CVC-911". Sökningen tar hänsyn till antal, färg och placering när de finns i bildanalysen. AI kan föreslå liknande motiv när det saknas fullständiga träffar.
+
+Lokal sökning använder den information som redan finns på enheten. En bild som saknar analys kan sökas på exempelvis filnamn, datum och egna etiketter. Om OpenAI svarar med 429 eller ett serverfel visar galleriet lokala träffar och anropet räknas inte av från dagens fria AI-sökningar.
+
 ## Granskning
 
 Utgångspunkt är main 9328c63 med 14 commits och en fjärrgren. Äldre HTML-, Swift- och zip-versioner finns i Git-historiken. Taggjämförelsen kommer från repots arkiv. Den bifogade simulatorn från 4 december kompletterar med React, IndexedDB, server och betalningar. Leveransen är en webbapp med mobilvy. Plattformsexemplen är inga färdigbyggda native-appar.

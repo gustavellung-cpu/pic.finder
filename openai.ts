@@ -42,7 +42,13 @@ export class OpenAIClient {
       method:'POST',headers:{Authorization:'Bearer '+this.key,'Content-Type':'application/json'},
       redirect:'error',signal:AbortSignal.timeout(90000),body:JSON.stringify(body)
     });
-    if(!response.ok) throw Object.assign(new Error('OpenAI HTTP '+response.status),{status:response.status});
+    if(!response.ok){
+      // Never forward upstream error messages, request details or credentials.
+      const error=response.status===429 ? (await response.json().catch(()=>null))?.error : null;
+      const code=error?.code==='insufficient_quota' || error?.type==='insufficient_quota'
+        ? 'insufficient_quota' : undefined;
+      throw Object.assign(new Error('OpenAI HTTP '+response.status),{status:response.status,code});
+    }
     return stream?response:response.json();
   }
 

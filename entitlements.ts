@@ -122,9 +122,19 @@ export class Entitlements {
     this.db.prepare('DELETE FROM passes WHERE until<=?').run(now);
     this.db.prepare('DELETE FROM usage WHERE reset<=?').run(now);
     if(!this.consume(network,now)) return res.status(402).json({code:'QUOTA',message:'Dagens fria AI-sökningar är slut.'});
+    // Reserve before calling the provider to close concurrent-request races.
+    // A provider outage must not use a free search or leave a reusable rerank pass.
+    let passHash='';
+    res.once('finish',()=>{
+      if(res.statusCode!==429 && res.statusCode<500)return;
+      this.db.prepare('UPDATE usage SET used=used-1 WHERE network=? AND reset=? AND used>0')
+        .run(network,(Math.floor(now/day)+1)*day);
+      if(passHash)this.db.prepare('DELETE FROM passes WHERE ticket=?').run(passHash);
+    });
     if(semantic && !body.rerank){
       const token=randomBytes(32).toString('hex');
-      this.db.prepare('INSERT INTO passes VALUES(?,?,?,?)').run(digest(token),holder,query,now+120000);
+      passHash=digest(token);
+      this.db.prepare('INSERT INTO passes VALUES(?,?,?,?)').run(passHash,holder,query,now+120000);
       res.set('X-PicFinder-Rerank',token);
     }
     next();

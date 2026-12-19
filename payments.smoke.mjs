@@ -40,6 +40,8 @@ globalThis.fetch=async (target,init)=>{
  assert.equal(path.origin,'https://api.openai.com');
  if(path.pathname.startsWith('/v1/models/'))return Response.json({id:path.pathname.split('/').pop()});
  const spec=JSON.parse(init.body);
+ if(spec.input==='provider exhausted')
+   return Response.json({error:{code:'insufficient_quota',message:'private upstream'}},{status:429});
  if(path.pathname==='/v1/responses'){
    assert.equal(spec.model,'gpt-6.3-astra');
    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({intent:'hund med tulpan',expandedTerms:['hund']})}]}]});
@@ -67,6 +69,11 @@ try{
  assert.equal(info.checkoutReady,true);
  assert.equal(info.paymentLinkUrl,undefined);
  const id=(await request('/api/access')).headers.get('set-cookie').split(';')[0];
+ const blocked=await request('/v1/search/semantic',{query:'provider exhausted',expandQuery:false,returnQueryVector:true},
+   id,{Authorization:'Bearer '+process.env.AI_ACCESS_CODE});
+ assert.equal(blocked.status,429);
+ assert.equal((await blocked.json()).code,'OPENAI_QUOTA');
+ assert.equal((await status(id)).searchesUsed,0);
  const checkout=await request('/api/payments/create-checkout-session',{},id);
  const data=await checkout.json();
  assert.equal(data.mode,'linked');
