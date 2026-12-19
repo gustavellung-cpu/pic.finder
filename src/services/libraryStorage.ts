@@ -1,3 +1,5 @@
+import {attachDeviceAnalysis} from './deviceVision';
+import type {ImageAnalysis} from './picfinderEngine';
 import {
   DEFAULT_PHOTO_LIBRARIES,
   IndexedAsset,
@@ -593,3 +595,23 @@ export function parseLibraryBackupJson(rawJson: string): {
   }
 }
 
+
+// Merge only the new local fields so a concurrent rename, favourite or deletion survives.
+export async function saveDeviceAnalysis(source:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean) {
+  const db=await openLibraryDb();
+  try{
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(STORE_USER_ASSETS,'readwrite');
+      const store=tx.objectStore(STORE_USER_ASSETS);
+      const request=store.get(source.localIdentifier);
+      request.onsuccess=()=>{
+        const current:IndexedAsset|undefined=request.result;
+        if(!current || current.imageUrl!==source.imageUrl)return;
+        const next=attachDeviceAnalysis(current,analysis,colorOnly);
+        if(next!==current)store.put(next);
+      };
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error);
+    });
+  }finally{db.close()}
+}

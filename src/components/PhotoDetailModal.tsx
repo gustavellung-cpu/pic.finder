@@ -267,7 +267,7 @@ export const PhotoDetailModal: React.FC<Props> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                 <div className={`flex items-center gap-1.5 ${isLight ? 'text-indigo-700' : 'text-sky-300'}`}>
                   <Sparkles className="w-4 h-4" />
-                  <span>OpenAI AI Bildbeskrivning</span>
+                  <span>{asset.isUserUpload?'Bildanalys':'Exempelbild'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {asset.analysis?.confidence && (
@@ -279,7 +279,7 @@ export const PhotoDetailModal: React.FC<Props> = ({
                     </span>
                   )}
                   <span className={`text-[11px] font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                    {asset.analysisModel || 'gpt-6.3-astra'}
+                    {asset.isUserUpload?(asset.analysisModel || ''):'Förberedd beskrivning'}
                   </span>
                   {onRescanAsset && (
                     <button
@@ -305,7 +305,7 @@ export const PhotoDetailModal: React.FC<Props> = ({
                 </p>
               ) : (
                 <p className={`text-xs italic ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  {isRescanning ? 'Skannar bilden med OpenAI Vision (HIGH thinking)...' : 'Ingen AI-beskrivning sparad ännu.'}
+                  {isRescanning ? 'Skannar bilden med OpenAI Vision (HIGH thinking)...' : asset.analysis?'Inget säkert motiv identifierat.':'Ingen bildanalys sparad ännu.'}
                 </p>
               )}
 

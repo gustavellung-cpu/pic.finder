@@ -10,7 +10,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 npm.cmd run dev
 ~~~
 
-Öppna http://127.0.0.1:3000. Import och lokal sökning går att använda utan OpenAI. Välj offline för lokal sökning. Ändra .env i en lokal editor och starta om servern efter ändringar. Vite i utvecklingsläge är avsett för den egna datorn.
+Öppna http://127.0.0.1:3000. Import och lokal sökning går att använda utan OpenAI. Lokal AI är förvald vid varje sidladdning. Ändra .env i en lokal editor och starta om servern efter ändringar. Vite i utvecklingsläge är avsett för den egna datorn.
 
 | Servervariabel | Värde |
 | --- | --- |
@@ -38,11 +38,19 @@ Express serverar hela appen med dist, /v1 och /api på samma ursprung. render.ya
 
 IndexedDB tillhör webbläsaren och ursprunget. Exportera biblioteket före adressbyte och importera säkerhetskopian på den nya adressen. Gamla vektorer kräver ny indexering.
 
+## Lokal AI utan API-krediter
+
+Både webbappen och GitHub Pages använder samma lokala sökning. Vid första importen hämtar webbläsaren ungefär 19 MB från jsDelivr och Google. PicFinder kontrollerar filerna med SHA-256 och försöker spara dem i webbläsarens cache. MediaPipe kör EfficientDet-Lite0 på enheten. Bilder och sökfrågor skickas inte till OpenAI i lokalt läge. MediaPipe kan rapportera teknisk användningsstatistik till Google. Läs [MediaPipes dokumentation](https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector/web_js) och [SDK:ns integritetsinformation](https://www.npmjs.com/package/@mediapipe/tasks-vision).
+
+Den lokala modellen känner igen upp till 80 vanliga typer av föremål. Färger, antal och lägen är uppskattningar. Sökningen kan använda befintlig OCR-text och egna namn. Modellen läser inte ny text eller identifierar personer. Om hämtningen misslyckas fungerar filnamn, datum och egna etiketter fortfarande. Tryck på Försök igen för att hämta modellen på nytt.
+
+På Render kan OpenAI väljas separat för en session i Inställningar om servern har API-krediter. De anropen kan medföra kostnader. Pro-kassan styrs fortfarande separat av PRO_CHECKOUT_ENABLED. GitHub Pages kör endast lokal sökning. Bibliotek och analysresultat lagras per webbläsare och adress.
+
 ## Söka i biblioteket
 
 Pröva ”hund med gul tulpan”, ”katt med gröna ögon”, ”svart bil utan snö” eller ”Buster juli 2026”. Använd citattecken runt en sammanhängande fras i titel eller läsbar text, till exempel "CVC-911". Sökningen tar hänsyn till antal, färg och placering när de finns i bildanalysen. AI kan föreslå liknande motiv när det saknas fullständiga träffar.
 
-Lokal sökning använder den information som redan finns på enheten. En bild som saknar analys kan sökas på exempelvis filnamn, datum och egna etiketter. Om OpenAI svarar med 429 eller ett serverfel visar galleriet lokala träffar och anropet räknas inte av från dagens fria AI-sökningar.
+Lokal sökning använder sparade bildanalyser och den information som redan finns på enheten. En bild som saknar analys kan sökas på exempelvis filnamn, datum och egna etiketter. Om OpenAI svarar med 429 eller ett serverfel visar galleriet lokala träffar och anropet räknas inte av från dagens fria AI-sökningar.
 
 ## Granskning
 

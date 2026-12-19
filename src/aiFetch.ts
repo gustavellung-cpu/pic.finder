@@ -1,4 +1,9 @@
 let code='';
+let cloudEnabled=false;
+export function enableCloudAI(value:boolean){
+  cloudEnabled=value;
+  if(!value){code='';unlock=undefined}
+}
 let paidSession=false;
 export function setPaidSession(active:boolean){paidSession=active}
 let unlock:Promise<string>|undefined;
@@ -18,6 +23,7 @@ function askCode(){
 
 let health:Promise<{hasApiKey:boolean,requiresAccess:boolean}>|undefined;
 export async function aiFetch(path:string,options:RequestInit){
+  if(!cloudEnabled)return Response.json({code:'LOCAL_MODE',message:'Lokal AI är aktiv. OpenAI är avstängt.'},{status:403});
   const info=await (health??=fetch('/v1/health').then(r=>r.json()).catch(()=>{health=undefined;return {hasApiKey:false,requiresAccess:false}}));
   if(!info.hasApiKey) return Response.json({message:'OpenAI saknas på servern'},{status:503});
   const headers=new Headers(options.headers);
@@ -26,6 +32,7 @@ export async function aiFetch(path:string,options:RequestInit){
     if(!code){unlock=undefined;return Response.json({message:'AI avbruten.'},{status:401})}
     headers.set('Authorization','Bearer '+code);
   }
+  if(!cloudEnabled)return Response.json({code:'LOCAL_MODE'},{status:403});
   const res=await fetch(path,{...options,headers});
   if(res.status===401){code='';unlock=undefined;paidSession=false;window.dispatchEvent(new Event('pf-access'))}
   if(res.status===402) window.dispatchEvent(new Event('pf-denied'));

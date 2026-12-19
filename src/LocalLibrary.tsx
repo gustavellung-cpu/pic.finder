@@ -1,3 +1,4 @@
+import {useDeviceIndex} from './services/useDeviceIndex';
 import {Gallery} from './Gallery';
 import {useEffect, useState, useRef} from 'react';
 import {Search,Heart,ImagePlus,Download,Images,X,Trash2,FolderHeart} from 'lucide-react';
@@ -7,6 +8,7 @@ import {DEFAULT_PHOTO_LIBRARIES} from './services/picfinderEngine';
 
 export default function LocalLibrary(){
  const [items,set]=useState<IndexedAsset[]>([]);
+ const device=useDeviceIndex(items,set,true);
  const [id,open]=useState(''),[light,setLight]=useState(false);
  const [busy,progress]=useState('Läser biblioteket…'),[notice,announce]=useState('');
  const picker=useRef<HTMLInputElement>(null);
@@ -44,13 +46,14 @@ export default function LocalLibrary(){
  }
  const button='cursor-pointer px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-sm font-semibold disabled:opacity-50';
  return <>
- <Gallery local photos={items} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
+ <Gallery local device={device} photos={items} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
   offline switchMode={()=>{}} aiError={false} search={()=>{}} busy={!!busy} outcome={null}
   upload={add} favorite={id=>{const a=items.find(a=>a.localIdentifier===id);if(a)void save({...a,isFavorite:!a.isFavorite})}}
   open={open} tools={()=>{}} premium={()=>{}} progress={busy||notice} backup={backup}/>
  {photo&&<dialog open className="pf-view fixed inset-0 w-full h-full max-w-none max-h-none bg-slate-950/95 text-white p-5 overflow-auto z-50"><div className="mx-auto max-w-2xl flex flex-col gap-4">
  <button className={button+' self-end bg-white/10'} onClick={()=>open('')}><X/>Stäng</button><img className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
  <strong className="break-all">{photo.title}</strong>
+ {photo.analysis&&<p>{[photo.analysis.description,...(photo.analysis.dominantColors||[])].filter(Boolean).join(' · ')}</p>}
  <form key={id} className="grid gap-3" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void save({...photo,personOrPet:String(d.get('person')).trim(),albumCategory:String(d.get('album')).trim()}).then(()=>open(''))}}>
  <input aria-label="Person" className="bg-white/10 p-3 rounded-xl" name="person" maxLength={60} defaultValue={photo.personOrPet} placeholder="Namn på person eller djur"/>
  <input aria-label="Album" className="bg-white/10 p-3 rounded-xl" name="album" maxLength={60} defaultValue={photo.albumCategory} placeholder="Album"/>
