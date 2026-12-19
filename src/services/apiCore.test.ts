@@ -237,3 +237,12 @@ test('normalizeConversationHistory filters invalid turns and bounds length', () 
   assert.equal(turns[0].role, 'assistant');
   assert.equal(turns[1].text, 'Vilka kvitton finns?');
 });
+
+test('server search ignores filler and resists unrelated expansion and high cosine scores',()=>{
+  const result=rankServerCandidates('hund med tulpan',['husdjur','skog'],[1,0],[
+    {id:'a',title:'Hund med boll',vector:[1,0]},
+    {id:'b',title:'En hund med en tulpan',vector:[0.6,0.8]},
+    {id:'c',title:'Skog med sjö',vector:[1,0]}
+  ]);
+  assert.deepEqual(result.map(r=>r.id),['b']);
+});

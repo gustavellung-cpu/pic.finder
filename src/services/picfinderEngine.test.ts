@@ -384,3 +384,68 @@ test('computeLexicalScores supports Swedish month and year temporal queries', ()
 
   assert.equal(computeLexicalScores('juli 2026', assets)['july-pic'], 1);
 });
+
+import {INITIAL_SAMPLE_PHOTOS} from '../data/samplePhotos';
+const sampleAssets = INITIAL_SAMPLE_PHOTOS.map(a=>createAsset({...a,localIdentifier:a.id,creationDate:a.created}));
+const find=(query:string,assets=sampleAssets)=>Object.keys(computeLexicalScores(query,assets));
+const dogs=['asset-dog-tulip-001','asset-dog-tulip-dup'];
+
+test('full Swedish subject and detail match, also with plurals and English aliases',()=>{
+  for(const q of ['hund med tulpan','visa mina bilder på hundar med gula tulpaner',
+      'hunden med en gul blomma i munnen','dog with yellow tulip','Buster juli 2026']){
+    assert.deepEqual(find(q),dogs,q);
+  }
+  assert.deepEqual(find('med en på'),[]);
+  assert.deepEqual(find('hund med katt'),[]);
+  assert.deepEqual(find('hund utan tulpan'),[]);
+  assert.deepEqual(find('svart bil'),['asset-black-porsche-008']);
+  assert.deepEqual(find('katt med gröna ögon'),['asset-cat-bamboo-009']);
+  assert.deepEqual(find('berg utan snö'),[]);
+  assert.deepEqual(find('tulpan i augusti'),[]);
+  assert.deepEqual(find('hund juli 2025'),[]);
+});
+test('a red tail light, a red wall and a yellow flower do not recolour the subject',()=>{
+  assert.deepEqual(find('röd bil'),[]);
+  assert.deepEqual(find('gul hund'),[]);
+  const a=createAsset({title:'Bil framför röd vägg',analysis:{description:'Grå bil',mediaType:'foto',tags:[],
+    objects:[{name:'bil',attributes:['grå']},{name:'vägg',attributes:['röd']}],relations:[],scene:[]}});
+  assert.deepEqual(find('röda bilar',[a]),[]);
+  assert.deepEqual(find('grå bil',[a]),['asset-1']);
+});
+test('quoted OCR needs consecutive whole words in one field, even with a close vector',()=>{
+  const assets=[createAsset({localIdentifier:'x',ocrText:'ABC\n123'}),createAsset({localIdentifier:'y',ocrText:'ABC 1234'}),
+    createAsset({localIdentifier:'z',title:'ABC',ocrText:'123'})];
+  const q='”ABC 123”';
+  assert.deepEqual(find(q,assets),['x']);
+  assert.deepEqual(find('"CVC-911"'),['asset-black-porsche-008']);
+  assert.deepEqual(find('"911 CVC"'),[]);
+  const details=computeLexicalDetails(q,assets);
+  assert.deepEqual(rankSearchResults([1,0],assets.map(a=>({id:a.localIdentifier,vector:[1,0]})),{},undefined,details).map(r=>r.id),['x']);
+});
+test('count is linked to the requested object, and an exclusion alone does not become a positive term',()=>{
+  const assets=[1,2].map(n=>createAsset({localIdentifier:String(n),title:'Hund och boll',
+    analysis:{description:'I parken',mediaType:'foto',tags:[],objects:[{name:'hund',count:n},{name:'boll',count:3-n}],relations:[],scene:[]}}));
+  assert.deepEqual(find('två hundar',assets),['2']);
+  assert.deepEqual(find('2 hundar',assets),['2']);
+  assert.deepEqual(find('utan hund',assets),[]);
+  assert.equal(find('utan hund').length,8);
+});
+test('hybrid search keeps all full matches ahead of incomplete candidates, without padding with filler',()=>{
+  const assets=[...sampleAssets,createAsset({localIdentifier:'lone',title:'Hund vid havet'})];
+  const details=computeLexicalDetails('hund med tulpan',assets,{expandedTerms:['katt','skog','blomma','med']});
+  const candidates=assets.map(a=>({id:a.localIdentifier,vector:dogs.includes(a.localIdentifier)?[0.45,0.89]:[1,0]}));
+  assert.deepEqual(rankSearchResults([1,0],candidates,{},undefined,details).map(r=>r.id).sort(),dogs);
+  const related=computeLexicalDetails('vovve',assets,{expandedTerms:['hund']});
+  assert.deepEqual(rankSearchResults([1,0],[{id:'lone',vector:[0.8,0.6]},{id:'asset-cat-bamboo-009',vector:[0.5,0.86]}],
+      {},undefined,related).map(r=>r.id),['lone']);
+});
+
+test('relations preserve subject order and counts stay attached through a colour adjective',()=>{
+  const assets=['hunden står bakom katten','katten står bakom hunden'].map((relation,i)=>
+    createAsset({localIdentifier:String(i),title:'Hund och katt',analysis:{description:'Djur',mediaType:'foto',
+      tags:[],objects:[{name:'hund',count:i+1,attributes:['svart']},{name:'katt',count:1}],relations:[relation],scene:[]}}));
+  assert.deepEqual(find('hund bakom katt',assets),['0']);
+  assert.deepEqual(find('katt bakom hund',assets),['1']);
+  assert.deepEqual(find('två svarta hundar',assets),['1']);
+  assert.deepEqual(find('hund utan hund',assets),[]);
+});

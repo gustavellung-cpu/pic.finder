@@ -48,3 +48,22 @@ test('clean common pasted OpenAI configurations without changing raw values',()=
   assert.equal(normalizeOpenAIKey('fixture'),'fixture');
   assert.equal(normalizeOpenAIKey('a\nb'),'');
 });
+
+test('a depleted provider quota is not retried and does not expose upstream messages',async t=>{
+  const {classifyOpenAIError,withExponentialBackoff}=await import('./src/services/apiCore.ts');
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>{
+    calls++;
+    return Response.json({error:{code:'insufficient_quota',message:'private upstream details'}},{status:429});
+  });
+  const ai=new OpenAIClient('mock');
+  await assert.rejects(withExponentialBackoff(()=>ai.embed({model:EMBEDDING_MODEL,contents:'test',config:{outputDimensionality:768}}),2,1),
+    (err:Error)=>{
+      const result=classifyOpenAIError(err);
+      assert.equal(result.code,'OPENAI_QUOTA');
+      assert.equal(result.retryable,false);
+      assert.doesNotMatch(err.message+result.message,/private upstream/);
+      return true;
+    });
+  assert.equal(calls,1);
+});

@@ -1,3 +1,4 @@
+import {computeLexicalDetails,parseSearchQuery} from './picfinderEngine.ts';
 import {createHash} from 'node:crypto';
 export type DetailLevel = 'fast' | 'deep';
 export type ApiLanguage = 'sv' | 'en';
@@ -18,6 +19,7 @@ export interface SearchCandidateDoc {
   id: string;
   title: string;
   searchDocument?: string;
+  creationDate?: string;
   ocrText?: string;
   tags?: string[];
   vector?: number[];
@@ -272,35 +274,29 @@ export function rankServerCandidates(
   lexicalScore: number;
   matchedTerms: string[];
 }> {
-  const primaryTokens = tokenizeQuery(query);
-  const synTokens = expandedTerms.flatMap((t) => tokenizeQuery(t)).filter((t) => !primaryTokens.includes(t));
-  const allTokens = Array.from(new Set([...primaryTokens, ...synTokens]));
-  const excluded = (hints?.excludedTerms || []).map((t) => t.toLowerCase()).filter(Boolean);
-
-  const rawLexical = candidates.map((c) => {
-    const primaryScore = scoreLexicalMatch(primaryTokens, c, hints?.ocrFocused);
-    const synScore = scoreLexicalMatch(synTokens, c, hints?.ocrFocused) * 0.5;
-    return primaryScore + synScore;
-  });
-  const maxLex = Math.max(...rawLexical, 0);
-
+  const primaryTokens = tokenizeQuery(parseSearchQuery(query).positiveQuery);
+  const allTokens = Array.from(new Set([...primaryTokens, ...expandedTerms.flatMap(tokenizeQuery)]));
+  const evidence=computeLexicalDetails(query, candidates.map(c=>({
+    localIdentifier:c.id, title:c.title, imageUrl:'', status:'indexed',
+    creationDate:c.creationDate || '', modificationDate:'', ocrText:c.ocrText,
+    descriptionText:c.searchDocument, albumCategory:(c.tags || []).join(' ')
+  })),{...hints,expandedTerms});
   const normQuery = queryVector && queryVector.length > 0 ? l2Normalize(queryVector) : null;
 
   const ranked = candidates
-    .map((c, idx) => {
+    .map(c => {
       const candidateWords = extractWordsSafe(
         `${c.title} ${c.searchDocument || ''} ${c.ocrText || ''} ${(c.tags || []).join(' ')}`
       );
-      if (excluded.some((ex) => matchWordToken(ex, candidateWords) >= 0.75)) {
-        return null;
-      }
-
-      const lexNorm = maxLex > 0 ? rawLexical[idx] / maxLex : 0;
+      const match=evidence[c.id];
+      if(!match || match.excludedHit)return null;
+      const lexNorm=match.score;
       let semScore = 0;
       if (normQuery && c.vector && c.vector.length === normQuery.length) {
         semScore = Math.max(0, cosineSimilarity(normQuery, c.vector));
       }
 
+      if(!Number.isFinite(semScore) || (!lexNorm && semScore<(match.semanticFloor || 0.68)))return null;
       let boost = 0;
       for (const col of hints?.requiredColors || []) {
         if (matchWordToken(col.toLowerCase(), candidateWords) >= 0.75) boost += 0.06;
@@ -375,6 +371,10 @@ export function classifyOpenAIError(err: unknown): ApiErrorDetail {
       status: 403,
       retryable: false,
     };
+  }
+  if (statusNum === 429 && anyErr?.code === 'insufficient_quota') {
+    return {code:'OPENAI_QUOTA',status:429,retryable:false,
+      message:'OpenAI-projektets kvot är slut. Kontrollera saldo och användningsgräns.'};
   }
   if (/RESOURCE_EXHAUSTED|429|quota/i.test(rawMsg) || statusNum === 429) {
     return {

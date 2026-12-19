@@ -989,7 +989,6 @@ export default function App() {
     Object.entries(details)
       .filter(([, info]) => !info.excludedHit && info.score > 0)
       .sort((a, b) => b[1].score - a[1].score)
-      .slice(0, 250)
       .map(([id, info]) => ({
         id,
         semantic: 0,
@@ -1008,9 +1007,8 @@ export default function App() {
     }
 
     const initialAssets = filterAssetsByLibrary(assetsRef.current, activeLibraryIdRef.current);
-    const localDetails = computeLexicalDetails(query, initialAssets);
-
     if (isOfflineMode) {
+      const localDetails = computeLexicalDetails(query, initialAssets);
       setSearchOutcome({
         query,
         results: buildLexicalFallbackResults(localDetails),
@@ -1020,6 +1018,7 @@ export default function App() {
     }
 
     setIsSearching(true);
+    let fallbackReason='AI är inte tillgänglig';
     try {
       const sampleDim =
         initialAssets.find((a) => a.embedding && a.embedding.length > 0)?.embedding?.length ||
@@ -1046,8 +1045,12 @@ export default function App() {
         });
 
         if(semRes.status===402) return;
-        if(!semRes.ok && (await semRes.clone().json().catch(()=>({}))).code==='API_KEY_INVALID'){
-          unavailable(true);setIsOfflineMode(true);
+        if(!semRes.ok){
+          const failure=await semRes.json().catch(()=>({}));
+          if(failure.code==='API_KEY_INVALID'){unavailable(true);setIsOfflineMode(true)}
+          if(failure.code==='OPENAI_QUOTA')fallbackReason='OpenAI-kvoten är slut';
+          else if(semRes.status===429)fallbackReason='AI har nått sin anropsgräns';
+          else if(semRes.status===401)fallbackReason='AI-sökning kräver åtkomst';
         }
         rerankTicket=semRes.headers.get('X-PicFinder-Rerank') || '';
         if (semRes.ok) {
@@ -1065,7 +1068,7 @@ export default function App() {
           };
         }
       } catch (semErr) {
-        console.warn('Semantic intent search failed, falling back to /v1/embed:', semErr);
+        console.warn('AI-sökningen kunde inte slutföras:', semErr);
       }
 
       if (!queryVector) {
@@ -1104,7 +1107,7 @@ export default function App() {
 
       // Include strong lexical hits for assets whose embedding vector is still finishing or mismatched dimension
       const pendingLexicalHits: SearchResult[] = Object.entries(enrichedDetails)
-        .filter(([id, info]) => !candidateIds.has(id) && !info.excludedHit && info.score >= 0.45)
+        .filter(([id, info]) => !candidateIds.has(id) && !info.excludedHit && info.score > 0)
         .map(([id, info]) => ({
           id,
           semantic: 0,
@@ -1127,6 +1130,7 @@ export default function App() {
             .map((a) => ({
               id: a.localIdentifier,
               title: a.title,
+              creationDate: a.creationDate,
               searchDocument: a.searchDocument || a.descriptionText || '',
               ocrText: a.ocrText || '',
               tags: a.analysis?.tags || [],
@@ -1183,6 +1187,7 @@ export default function App() {
       setSearchOutcome({
         query,
         results: buildLexicalFallbackResults(latestLocal),
+        fallbackReason,
         textOnly: true,
       });
     } finally {

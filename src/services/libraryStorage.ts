@@ -83,7 +83,7 @@ export function selectRelevantContextAssets(
 ): IndexedAsset[] {
   if (assets.length <= maxItems) return assets;
 
-  const lexical = computeLexicalScores(question, assets);
+  const lexical = computeLexicalScores(question, assets, undefined, 'context');
   const scored = assets.map((asset, index) => ({
     asset,
     index,
