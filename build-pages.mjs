@@ -7,4 +7,5 @@ await build({base:'./',publicDir:false,build:{outDir:'docs',emptyOutDir:true},
     return html.replace(/\r\n?/g,'\n').replace(/<title>[\s\S]*?<\/head>/,'<title>PicFinder · Mina bilder</title></head>').replace('/stars.svg','./stars.svg');
  }}}]});
 copyFileSync('public/stars.svg','docs/stars.svg');
+copyFileSync('public/empty.svg','docs/empty.svg');
 writeFileSync('docs/.nojekyll','');
