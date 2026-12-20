@@ -6,10 +6,21 @@ import type {IndexedAsset} from './services/picfinderEngine';
 import {loadLibraryFromIndexedDB,upsertUserAssetsInIndexedDB,deleteUserAssetsFromIndexedDB,serializeLibraryBackup,requestPersistentStorage,optimizeImageFileForLibrary,isSupportedImageFile} from './services/libraryStorage';
 import {DEFAULT_PHOTO_LIBRARIES} from './services/picfinderEngine';
 
+// Only the installed Pages site should register an offline shell. Render and
+// native packages have different update mechanisms.
+if(location.protocol==='https:' && location.hostname==='gustavellung-cpu.github.io' && 'serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});
+}
 export default function LocalLibrary(){
  const [items,set]=useState<IndexedAsset[]>([]);
  const device=useDeviceIndex(items,set,true);
- const [id,open]=useState(''),[light,setLight]=useState(false);
+ const [id,open]=useState(''),[light,setLight]=useState(()=>{
+  try{return localStorage.getItem('pf-light')==='1'}catch{return false}
+ });
+ useEffect(()=>{
+   try{localStorage.setItem('pf-light',light?'1':'0')}catch{}
+   document.querySelector('meta[name=theme-color]')?.setAttribute('content',light?'#f4f6ff':'#080e21');
+ },[light]);
  const [busy,progress]=useState('Läser biblioteket…'),[notice,announce]=useState('');
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>announce(''),4500);return ()=>clearTimeout(t)},[notice]);
  useEffect(()=>{loadLibraryFromIndexedDB().then(x=>set(x.userAssets)).catch(()=>announce('Webbläsaren kan inte öppna biblioteket.')).finally(()=>progress(''))},[]);

@@ -23,7 +23,7 @@ dependencies {
 }
 // Ship the Pages build. No developer tools, server secrets or remote checkout.
 def gallery = tasks.register('bundleGallery', Sync) {
-    from('../../docs') { include 'index.html', 'assets/*', 'stars.svg', 'empty.svg' }
+    from('../../docs') { include 'index.html', 'assets/*', 'stars.svg', 'empty.svg', 'manifest.webmanifest', '*.png' }
     into layout.buildDirectory.dir('generated/gallery')
     doFirst {
         if (!file('../../docs/index.html').exists()) throw new GradleException('Run npm run pages first')

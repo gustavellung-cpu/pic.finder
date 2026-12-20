@@ -36,7 +36,10 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
     async function run(){
       let incomplete=false;
       try{
-        const runner=new Worker(new URL('./deviceVision.worker.ts',import.meta.url),{type:'module'});
+        // Some WebKit releases only support Canvas and WebGL on the main thread.
+        const usePage=typeof OffscreenCanvas==='undefined'||/iPhone|iPad|iPod/.test(navigator.userAgent)||
+          (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+        const runner=usePage?null:new Worker(new URL('./deviceVision.worker.ts',import.meta.url),{type:'module'});
         worker.current=runner;
         for(const [index,a] of pending.entries()){
           if(generation.current!==batch)return;
@@ -44,11 +47,20 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
           tried.current.add(id);
           if(!latest.current.some(item=>item.localIdentifier===id&&item.imageUrl===a.imageUrl))continue;
           setProgress('Lokal AI · '+(index+1)+' av '+pending.length);
-          const result=await new Promise<Response>((resolve,reject)=>{
+          const source=a.thumbnailUrl||a.imageUrl;
+          let result:Response;
+          if(!runner){
+            const vision=await import('./localVision');
+            if(generation.current!==batch)return;
+            if(!index&&attempt)vision.retryDetector();
+            await new Promise(resolve=>setTimeout(resolve,16));
+            if(generation.current!==batch)return;
+            result=await vision.analyzePhoto(source).catch(()=>({colorOnly:true,error:true}));
+          }else result=await new Promise<Response>((resolve,reject)=>{
             const timeout=setTimeout(()=>reject(new Error('timeout')),65000);
             runner.onerror=()=>{clearTimeout(timeout);reject(new Error('worker'))};
             runner.onmessage=({data})=>{clearTimeout(timeout);resolve(data)};
-            runner.postMessage(a.thumbnailUrl || a.imageUrl);
+            runner.postMessage(source);
           });
           if(generation.current!==batch)return;
           const {analysis,colorOnly}=result;

@@ -6,6 +6,8 @@ import {Copies} from './Copies';
 import {Viewer} from './Viewer';
 import {ListFilter, PlusCircle} from 'lucide-react';
 import './gallery.css';
+import {glass,offerInstall,SaveToHome} from './iPhone';
+import {Share} from 'lucide-react';
 
 type Props={
  device:{progress:string,failed:boolean,retry:()=>void},
@@ -30,6 +32,7 @@ function Intro(){
 const sections=[['Bibliotek',Images],['Favoriter',Heart],['Album',LayoutGrid]] as const;
 const order=[7,0,2,5,8,9,4,3,6,1];
 export function Gallery(p:Props){
+ const [install,guide]=useState(false);
  const [filter,filters]=useState(false),[previewId,view]=useState('');
  const [section,go]=useState(0), [album,select]=useState(''), [menu,settings]=useState(false);
  const [sort,sortBy]=useState(false),[compact,density]=useState(false);
@@ -81,10 +84,10 @@ export function Gallery(p:Props){
    return ()=>{delete root.picFinderBack};
  });
  const amount=(p.progress||p.device.progress).match(/(\d+) av (\d+)/);
- return <div className="pf" data-theme={p.theme} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!p.progress)p.upload(Array.from(e.dataTransfer.files))}}>
+ return <div className={glass?'pf pf-glass':'pf'} data-theme={p.theme} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!p.progress)p.upload(Array.from(e.dataTransfer.files))}}>
  <Intro/><header className="pf-head">
   <button className="pf-brand" onClick={()=>{go(0);select('');clear()}}><img src="./stars.svg" alt=""/>PicFinder{p.pro&&<small>PRO</small>}</button>
-  <nav aria-label="Bilder">{sections.map(([name,Icon],i)=><button key={name} aria-current={section===i?'page':undefined} onClick={()=>{go(i);select('');clear()}}><span><Icon size={22}/></span>{name}</button>)}</nav>
+  <nav aria-label="Bilder" style={{'--pf-section':section} as React.CSSProperties}>{sections.map(([name,Icon],i)=><button key={name} aria-current={section===i?'page':undefined} onClick={()=>{go(i);select('');clear()}}><span><Icon size={22}/></span>{name}</button>)}</nav>
   <div className="pf-actions">
    <button className="pf-round" aria-label="Inställningar" onClick={()=>settings(true)}><SlidersHorizontal size={19}/></button>
    <button className="pf-add" aria-label="Lägg till bilder" onClick={()=>file.current?.click()}><Plus size={21}/><span>Lägg till</span></button>
@@ -116,8 +119,10 @@ export function Gallery(p:Props){
  <button className="pf-heart" aria-label={'Favorit '+a.title} aria-pressed={!!a.isFavorite} onClick={()=>p.favorite(a.localIdentifier)}><Heart size={20} fill={a.isFavorite?'white':'none'}/></button>
  </article>)}</div>}
  {!albums&&filtered.length>limit&&<button className="pf-add" onClick={()=>more(limit+80)}>Visa fler</button>}
- {!working&&!(albums?groups.size:filtered.length)&&<div className="pf-empty">{!value&&section===0?<img src="./empty.svg" alt="" className="pf-art"/>:section===1?<Heart size={38}/>:<Search size={38}/>}<h2>{value?'Inga träffar':section===1?'Inga favoriter än':section===2?'Inga album än':'Börja med en bild'}</h2><p>{value?'Prova färre detaljer eller sätt citattecken runt en exakt fras.':section===1?'Tryck på hjärtat på en bild för att spara den här.':section===2?'Lägg till bilder i biblioteket för att skapa album.':'Välj foton från mobilen. De sparas och analyseras på den här enheten.'}</p>{!section&&!value&&<button className="pf-add" onClick={()=>file.current?.click()}><PlusCircle size={20}/>Välj bilder</button>}</div>}
+ {!working&&!(albums?groups.size:filtered.length)&&<div className="pf-empty">{!value&&section===0?<img src="./empty.svg" alt="" className="pf-art"/>:section===1?<Heart size={38}/>:<Search size={38}/>}<h2>{value?'Inga träffar':section===1?'Inga favoriter än':section===2?'Inga album än':'Börja med en bild'}</h2><p>{value?'Prova färre detaljer eller sätt citattecken runt en exakt fras.':section===1?'Tryck på hjärtat på en bild för att spara den här.':section===2?'Lägg till bilder i biblioteket för att skapa album.':'Välj foton från mobilen. De sparas och analyseras på den här enheten.'}</p>{!section&&!value&&<button className="pf-add" onClick={()=>file.current?.click()}><PlusCircle size={20}/>Välj bilder</button>}
+ {p.local&&offerInstall&&!section&&!value&&<button className="pf-install" onClick={()=>guide(true)}><Share size={17}/>Spara på hemskärmen</button>}</div>}
  </main>
+ {install&&<SaveToHome close={()=>guide(false)}/>}
  {copies&&<Copies sets={duplicates} close={()=>review(false)} remove={p.removeCopies}/>}
  {selected&&<Viewer photo={selected} index={at} count={filtered.length}
    close={()=>view('')} details={()=>{view('');p.open(selected.localIdentifier)}}
@@ -132,6 +137,7 @@ export function Gallery(p:Props){
   </section></div>}
  {menu&&<div className="pf-shade" onClick={()=>settings(false)}><section role="dialog" aria-modal="true" aria-label="Inställningar" onClick={e=>e.stopPropagation()}>
  <div className="pf-line"><h2>Inställningar</h2><button className="pf-round" aria-label="Stäng" onClick={()=>settings(false)}><X/></button></div>
+ {p.local&&offerInstall&&<button onClick={()=>{settings(false);guide(true)}}><Share/>Spara på hemskärmen</button>}
  <button onClick={p.toggle}>{p.theme==='dark'?<Sun/>:<Moon/>}{p.theme==='dark'?'Ljust läge':'Mörkt läge'}</button>
  {p.local?<><button onClick={p.backup}><Folder/>Exportera kopia</button>
  <a href="https://picfinder-gfiq.onrender.com/" className="pf-link">PicFinder på Render <ArrowUpRight size={17}/></a></>:<>

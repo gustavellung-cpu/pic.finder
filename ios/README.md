@@ -1,31 +1,17 @@
-# PicFinder iOS (Swift & SwiftUI)
+# PicFinder för iPhone
 
-Detta är källkoden till iOS-appen **PicFinder** som söker i bildbiblioteket med semantisk förståelse och hybrid-sökning (vektorer + OCR FTS5).
+## Kostnadsfritt test
 
-## Systemkrav
-- **macOS** med **Xcode 15+** eller **Xcode 16/26**
-- **iOS 17.0+**
-- Swift 5 / Swift 6 (med Default Actor Isolation = nonisolated)
+Öppna [PicFinder i Safari](https://gustavellung-cpu.github.io/pic.finder/). Välj Dela → Lägg till på hemskärmen. Om alternativet Öppna som webbapp visas, aktivera det. Öppna sedan appikonen innan du importerar foton. Den fristående webbappen kan ha ett eget bibliotek.
 
-## Beroenden (Swift Package Manager)
-1. Öppna ditt Xcode-projekt.
-2. Gå till **File > Add Package Dependencies...**
-3. Lägg till:
-   ```
-   https://github.com/groue/GRDB.swift.git
-   ```
-   Välj version `7.0.0` eller senare.
+Använd Välj bilder för att välja foton via iOS. Den första analysen hämtar cirka 19 MB modellfiler, inga betalda modell-API:er används. Bilderna lagras lokalt i IndexedDB och kopieras inte till GitHub. Sparade bilder och analyser kan försvinna om webbplatsdata rensas. Behåll originalen och exportera en kopia före byte av enhet. Appskalet sparas separat för öppning offline efter en första anslutning.
 
-## Konfiguration (Secrets.xcconfig)
-Koppla `Secrets.xcconfig` till ditt target i Xcode:
-```xcconfig
-PicFinderAPIBaseURL = https://ais-dev-b6a4y554w6uvarhhwhqid4-224357392013.europe-west2.run.app
-PicFinderAppToken = <ange aldrig en permanent hemlighet i appen>
-```
+## Bygg i GitHub Actions från Windows
 
-## Arkitektur
-1. **PhotoKit (`PHPhotoLibraryService`)**: Hämtar bilder lokalt utan att ladda upp full upplösning.
-2. **Vision OCR (`VisionOCR`)**: Läser ut text lokalt på telefonen.
-3. **Backend API (`APIClient`)**: Skickar nedskalad bild (768px) utan EXIF till `/v1/analyze` och text till `/v1/embed`.
-4. **GRDB / SQLite + FTS5 (`IndexDatabase`)**: Lagrar vektorer och fulltextsökning på enheten.
-5. **Hybrid Ranker (`Ranker`)**: Kombinerar `0.75 * semantisk likhet + 0.25 * lexikal träff`.
+Arbetsflödet iPhone simulator kör Xcode på en macOS-runner. Starta det i Actions på main eller låt det köras när de byggda filerna i docs ändras. Simulatorns app och skärmbild är separata artefakter. Simulatorfilen går bara att använda på en Mac med iOS-simulator.
+
+Kör npm ci och npm run pages i repots rot före en ändring av webbappen. Checka in uppdaterade docs och ikonen i ios/phone. I ios/phone skapar npm ci och node prepare.mjs ett nytt Capacitor-projekt från de byggda filerna på en Mac med Xcode 26. Det äldre fristående Info.plist i ios/ används inte. WKWebView öppnar systemets bildväljare genom ett bildfält med flerval och får tillgång till användarens val. iPhone-bygget har ingen åtkomst till API-nycklar och använder samma lokala sökning som Pages.
+
+## Distribution
+
+För TestFlight och App Store behövs Apple Developer Program, registrerat app-ID, appost i App Store Connect och signering. Kontrollera tillgänglighet för det föreslagna app-ID:t com.picfinder.ios innan registrering. Använd aldrig en simulatorfil för distribution. Lägg aldrig certifikat, profiler eller nycklar i git. Simulatorbygget skickar ingenting till Apple för granskning.
