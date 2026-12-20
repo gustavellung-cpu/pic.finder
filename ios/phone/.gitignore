@@ -1,0 +1,8 @@
+ios/
+www/
+DerivedData/
+*.ipa
+*.xcarchive/
+*.mobileprovision
+*.p12
+*.p8

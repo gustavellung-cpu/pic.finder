@@ -1,0 +1,47 @@
+name: iPhone simulator
+on:
+  push:
+    branches: [main, codex/iphone-glass]
+    paths: ['ios/phone/**', 'docs/**', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: ios/phone
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node prepare.mjs
+      - name: Build without certificates
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build | tail -60
+      - name: Start PicFinder in a simulated iPhone
+        run: |
+          set -eu
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          app=DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl install "$id" "$app"
+          xcrun simctl launch "$id" com.picfinder.ios
+          sleep 9
+          xcrun simctl io "$id" screenshot preview.png
+          ditto -c -k --keepParent "$app" PicFinder-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PicFinder-iPhone-simulator
+          path: |
+            ios/phone/preview.png
+            ios/phone/PicFinder-simulator.zip
+          retention-days: 7
