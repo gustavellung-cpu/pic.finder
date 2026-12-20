@@ -1,7 +1,9 @@
 import type {Detection} from '@mediapipe/tasks-vision';
 import type {ImageAnalysis, IndexedAsset} from './picfinderEngine';
 
-export const DEVICE_MODEL = 'EfficientDet-Lite0 · lokal';
+import {nearBoundary} from './people';
+const OLD_DEVICE_MODEL = 'EfficientDet-Lite0 · lokal';
+export const DEVICE_MODEL = 'EfficientDet-Lite0 · lokal v2';
 export const COLOR_MODEL = 'Lokal färganalys';
 const categories:Record<string,string> = {
   person:'person', bicycle:'cykel', car:'bil', motorcycle:'motorcykel', airplane:'flygplan',
@@ -73,6 +75,10 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
     const x=(b.originX+b.width/2)/pixels.width, y=(b.originY+b.height/2)/pixels.height;
     const locationInFrame=x<0.36?'vänster':x>0.64?'höger':'mitten';
     const attributes=palette(pixels,b);
+    if(key==='person' && nearBoundary(b,pixels.width,pixels.height)){
+      attributes.push('delvis','bildkant');
+      tags.add('delvis');tags.add('bildkant');
+    }
     return [{name,x,y,attributes,locationInFrame,area:b.width*b.height,score:c.score}];
   }).sort((a,b)=>b.area*b.score-a.area*a.score);
   const relations:string[]=[];
@@ -82,10 +88,12 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
     if(b.y-a.y>0.32)relations.push(a.name+' ovanför '+b.name,b.name+' under '+a.name);
   }
   const names=[...new Set(items.map(item=>item.name))];
+  const partial=items.filter(o=>o.name==='person' && o.attributes.includes('delvis')).length;
   const description=names.map(name=>{
     const count=items.filter(o=>o.name===name).length;
+    if(name==='person')return count===1?'1 person':count+' personer';
     return count>1?name+' ('+count+')':name;
-  }).join(' · ');
+  }).join(' · ')+(partial?' · '+partial+' vid bildkanten':'');
   return {
     description:description || '', primarySubject:names[0], mediaType:'foto', scene:[],
     dominantColors, relations:[...new Set(relations)], tags:[...tags],
@@ -94,12 +102,12 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
 }
 
 export function needsDeviceIndex(a:IndexedAsset) {
-  return !!a.isUserUpload && (!a.analysis || a.analysisModel===COLOR_MODEL) &&
+  return !!a.isUserUpload && (!a.analysis || a.analysisModel===COLOR_MODEL || a.analysisModel===OLD_DEVICE_MODEL) &&
     /^data:image\/(?:jpeg|png|webp|avif|gif);base64,/i.test(a.thumbnailUrl || a.imageUrl);
 }
 
 export function attachDeviceAnalysis(a:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean):IndexedAsset {
-  if(!needsDeviceIndex(a))return a;
+  if(!needsDeviceIndex(a) || (colorOnly&&a.analysisModel===OLD_DEVICE_MODEL))return a;
   return {...a, analysis, analysisModel:colorOnly?COLOR_MODEL:DEVICE_MODEL,
     indexedAt:new Date().toISOString(), status:'indexed',lastError:undefined};
 }

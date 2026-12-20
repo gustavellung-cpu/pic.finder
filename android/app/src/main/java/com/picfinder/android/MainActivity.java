@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
 import android.widget.Toast;
+import android.widget.FrameLayout;
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
@@ -53,13 +54,16 @@ public final class MainActivity extends ComponentActivity {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         gallery = new WebView(this);
         gallery.setBackgroundColor(0xff090d20);
-        ViewCompat.setOnApplyWindowInsetsListener(gallery, (v, bars) -> {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(0xff090d20);
+        frame.addView(gallery);
+        ViewCompat.setOnApplyWindowInsetsListener(frame, (v, bars) -> {
             Insets safe = bars.getInsets(WindowInsetsCompat.Type.systemBars()
                 | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-            return bars;
+            return WindowInsetsCompat.CONSUMED;
         });
-        setContentView(gallery);
+        setContentView(frame);
         WebSettings settings = gallery.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -70,7 +74,8 @@ public final class MainActivity extends ComponentActivity {
         gallery.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
-                if (ORIGIN.equals("https://" + u.getHost()) && "https".equals(u.getScheme()))
+                if ("data".equals(u.getScheme()) || "blob".equals(u.getScheme())) return null;
+                if ("appassets.androidplatform.net".equals(u.getHost()) && "https".equals(u.getScheme()))
                     return loader.shouldInterceptRequest(u);
                 if ("https".equals(u.getScheme()) && "GET".equals(request.getMethod())
                    && ("cdn.jsdelivr.net".equals(u.getHost()) || "storage.googleapis.com".equals(u.getHost())))

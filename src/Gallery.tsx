@@ -1,6 +1,8 @@
 import React,{useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
 import {Images,Heart,LayoutGrid,Search,Plus,SlidersHorizontal,Sun,Moon,X,ChevronLeft,Sparkles,Folder,ArrowDownWideNarrow,Check,Settings2,CloudOff,Cloud,ArrowUpRight} from 'lucide-react';
 import {computeLexicalScores, type IndexedAsset,type SearchOutcome} from './services/picfinderEngine';
+import {smartAlbums,duplicateSets} from './services/smartAlbums';
+import {Copies} from './Copies';
 import {Viewer} from './Viewer';
 import {ListFilter, PlusCircle} from 'lucide-react';
 import './gallery.css';
@@ -9,7 +11,7 @@ type Props={
  device:{progress:string,failed:boolean,retry:()=>void},
  photos:IndexedAsset[],theme:'dark'|'light',toggle:()=>void,offline:boolean, switchMode:()=>void,
  search:(q:string)=>void, busy:boolean, outcome:SearchOutcome|null,
- upload:(files:File[])=>void, favorite:(id:string)=>void, open:(id:string)=>void,
+ removeCopies:(ids:string[])=>Promise<void>, upload:(files:File[])=>void, favorite:(id:string)=>void, open:(id:string)=>void,
  tools:(page:'ask'|'db'|'simulator'|'api'|'code')=>void, premium:()=>void,
  pro?:boolean,progress:string,local?:boolean,backup?:()=>void,aiError:boolean
 };
@@ -35,28 +37,25 @@ export function Gallery(p:Props){
  const input=useRef<HTMLInputElement>(null),file=useRef<HTMLInputElement>(null);
  const [limit,more]=useState(80);
  useEffect(()=>{
-   function key(e:KeyboardEvent){if(e.key==='Escape'){settings(false);filters(false)}}
+   function key(e:KeyboardEvent){if(e.key==='Escape'){settings(false);filters(false);review(false)}}
    window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key);
  },[]);
- const entries=p.photos.map((a,i)=>({a,i}));
- if(!sort) entries.sort((x,y)=>Number(y.a.isUserUpload||false)-Number(x.a.isUserUpload||false)||
-   (x.a.isUserUpload?x.i-y.i:order.indexOf(x.i-p.photos.length+10)-order.indexOf(y.i-p.photos.length+10)));
- else entries.sort((x,y)=>y.a.creationDate.localeCompare(x.a.creationDate));
- const all=entries.map(e=>e.a);
- const groups=new Map<string,IndexedAsset[]>();
- const hashes=new Map<string,number>();
- for(const a of all)if(a.duplicateGroup)hashes.set(a.duplicateGroup,(hashes.get(a.duplicateGroup)||0)+1);
- for(const a of all){
-  const names=[a.albumCategory||'Övrigt',a.personOrPet,a.isUserUpload?'Importerade':null,
-    (hashes.get(a.duplicateGroup||'')||0)>1?'Dubbletter':null];
-  for(const name of new Set(names))if(name){if(!groups.has(name))groups.set(name,[]);groups.get(name)!.push(a)}
- }
- const scoped=album?groups.get(album)||[]:section===1?all.filter(a=>a.isFavorite):all;
+ const [copies,review]=useState(false);
+ const all=useMemo(()=>{
+   const entries=p.photos.map((a,i)=>({a,i}));
+   if(!sort)entries.sort((x,y)=>Number(y.a.isUserUpload||false)-Number(x.a.isUserUpload||false)||
+     (x.a.isUserUpload?x.i-y.i:order.indexOf(x.i-p.photos.length+10)-order.indexOf(y.i-p.photos.length+10)));
+   else entries.sort((x,y)=>Date.parse(y.a.creationDate)-Date.parse(x.a.creationDate));
+   return entries.map(e=>e.a);
+ },[sort,p.photos]);
+ const groups=useMemo(()=>smartAlbums(all),[all]);
+ const duplicates=useMemo(()=>duplicateSets(all),[all]);
+ const scoped=useMemo(()=>album?groups.get(album)||[]:section===1?all.filter(a=>a.isFavorite):all,[album,groups,section,all]);
  const result=!p.offline&&submitted&&submitted===p.outcome?.query?p.outcome:null;
- const byId=new Map(scoped.map(a=>[a.localIdentifier,a]));
+ const byId=useMemo(()=>result?new Map(scoped.map(a=>[a.localIdentifier,a])):null,[result,scoped]);
  const preview=useDeferredValue(value.trim());
  const scores=useMemo(()=>preview&&!result?computeLexicalScores(preview,p.photos):null,[preview,p.photos,result]);
- const filtered=result?result.results.map(r=>byId.get(r.id)).filter((a):a is IndexedAsset=>!!a):
+ const filtered=result?result.results.map(r=>byId!.get(r.id)).filter((a):a is IndexedAsset=>!!a):
    scores?scoped.filter(a=>scores[a.localIdentifier]>0).sort((a,b)=>scores[b.localIdentifier]-scores[a.localIdentifier]):scoped;
  function clear(){type('');commit('');more(80)}
  function submit(e:React.FormEvent){e.preventDefault();if(!value.trim()||p.busy)return;commit(value.trim());input.current?.blur();if(!p.offline)p.search(value.trim())}
@@ -69,6 +68,7 @@ export function Gallery(p:Props){
  useEffect(()=>{
    function back(){
      if(document.querySelector('.pf-meta[open]')){p.open('');return true}
+     if(copies){review(false);return true}
      if(previewId){view('');return true}
      if(filter||menu){filters(false);settings(false);return true}
      if(value){clear();return true}
@@ -96,6 +96,7 @@ export function Gallery(p:Props){
  <div className="pf-line">
   <div><h1>{title}</h1><p>{p.progress||p.device.progress||(albums?groups.size+' album':scoped.length+' bilder')}{p.offline&&!p.device.progress?' · Lokal AI':''}{all.length&&!all.some(a=>a.isUserUpload)?' · Exempelbilder':''}</p></div>
   <div className="pf-actions">
+  {albums&&<button className="pf-filter" onClick={()=>review(true)}>Dubbletter{duplicates.length?' · '+duplicates.length:''}</button>}
   {!albums&&<button className="pf-filter" aria-label="Filter och visning" onClick={()=>filters(true)}><ListFilter size={19}/>Visa</button>}
   </div>
  </div>
@@ -117,6 +118,7 @@ export function Gallery(p:Props){
  {!albums&&filtered.length>limit&&<button className="pf-add" onClick={()=>more(limit+80)}>Visa fler</button>}
  {!working&&!(albums?groups.size:filtered.length)&&<div className="pf-empty">{!value&&section===0?<img src="./empty.svg" alt="" className="pf-art"/>:section===1?<Heart size={38}/>:<Search size={38}/>}<h2>{value?'Inga träffar':section===1?'Inga favoriter än':section===2?'Inga album än':'Börja med en bild'}</h2><p>{value?'Prova färre detaljer eller sätt citattecken runt en exakt fras.':section===1?'Tryck på hjärtat på en bild för att spara den här.':section===2?'Lägg till bilder i biblioteket för att skapa album.':'Välj foton från mobilen. De sparas och analyseras på den här enheten.'}</p>{!section&&!value&&<button className="pf-add" onClick={()=>file.current?.click()}><PlusCircle size={20}/>Välj bilder</button>}</div>}
  </main>
+ {copies&&<Copies sets={duplicates} close={()=>review(false)} remove={p.removeCopies}/>}
  {selected&&<Viewer photo={selected} index={at} count={filtered.length}
    close={()=>view('')} details={()=>{view('');p.open(selected.localIdentifier)}}
    move={step=>{const next=filtered[at+step];if(next)view(next.localIdentifier)}}

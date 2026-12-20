@@ -133,3 +133,24 @@ body:has(.pf-shade,.pf-viewer[open],.pf-plan[open],.pf-view){overflow:hidden}
 .pf-meta,.pf-plan,.pf-view[data-photo-details]>div{max-height:calc(100dvh - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain}
 .pf-meta input{font-size:16px}
 @media(max-width:850px) and (max-height:550px){.pf:has(input:focus) nav{display:none}.pf-head{height:60px}.pf main{padding-top:4px}.pf-viewer header,.pf-viewer footer{padding-block:6px}}
+
+.pf-copies>div:not(.pf-line){margin-top:16px;border-top:1px solid var(--line)}
+.pf-copies label{display:flex;align-items:center;gap:12px;padding:8px 0}
+.pf-copies img{width:53px;height:53px;object-fit:cover;border-radius:12px}
+.pf-copies label span{flex:1;overflow-wrap:anywhere}
+.pf-copies small{display:block;color:var(--dim)}
+.pf-copies input{width:24px;height:24px;accent-color:var(--accent)}
+.pf-copies button:disabled{opacity:.5}
+.pf-copies strong{color:var(--accent);font-size:13px}
+.pf-copies .pf-add{position:sticky;bottom:0}
+
+@media(max-height:760px) and (max-width:850px){
+  .pf-empty{padding:10px 0;gap:7px}
+  .pf-empty .pf-art{width:min(52vw,22vh);margin:0}
+  .pf-empty .pf-add{margin-top:5px}
+  .pf-head{height:68px}
+  .pf main{padding-top:8px}
+  .pf-empty h2{font-size:21px}
+}
+.pf-stage button{top:calc(50% - 24px)}
+@media(hover:none){.pf-stage button{top:auto;bottom:8px;background:#11193299}}

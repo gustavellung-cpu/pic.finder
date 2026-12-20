@@ -57,7 +57,7 @@ export const PaywallModal: React.FC<Props> = ({
       <hr className="my-4 opacity-20"/>
       <strong>Pro · {PRO_PLAN_PRICE_SEK} kr/mån</strong><p>Obegränsade AI-sökningar och följdfrågor om bilderna.</p>
     </div>
-    {!subscription.isPro&&<p role="status" className="text-sm mb-4">{waiting?'Slutför köpet i Stripe-fliken och återvänd hit. Vi kontrollerar betalningen automatiskt. Har du redan betalat ska du inte betala igen.':!payoutStatus?'Kontrollerar kassan…':ready?'Förnyas månadsvis. Välj kort eller Google Pay om det visas i Stripe Checkout.':'Kassan är tillfälligt stängd. Du kan fortsätta söka lokalt.'}</p>}
+    {!subscription.isPro&&<p role="status" className="text-sm mb-4">{waiting?'Slutför köpet i Stripe-fliken och växla sedan tillbaka hit. Vi kontrollerar betalningen automatiskt. Har du redan betalat ska du inte betala igen.':!payoutStatus?'Kontrollerar kassan…':ready?'Förnyas månadsvis. Välj kort eller Google Pay om det visas i Stripe Checkout.':'Kassan är tillfälligt stängd. Du kan fortsätta söka lokalt.'}</p>}
     {error&&<p role="alert" className="mb-3 text-sm">{error}</p>}
     <button disabled={busy} className="w-full cursor-pointer rounded-2xl bg-violet-600 hover:bg-violet-500 active:scale-95 transition text-white p-3 font-semibold disabled:opacity-60"
       onClick={async()=>{

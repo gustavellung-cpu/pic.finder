@@ -32,8 +32,8 @@ export function normalizeOpenAIKey(value?:string){
 
 export const VISION_MODEL='gpt-6.3-astra';
 export const EMBEDDING_MODEL='text-embedding-3-large';
-export const indexEffort=process.env.OPENAI_INDEX_EFFORT==='medium'?'medium':'low';
-export const searchEffort=process.env.OPENAI_SEARCH_EFFORT==='low'?'low':'medium';
+export const indexEffort='xhigh';
+export const searchEffort='xhigh';
 
 export class OpenAIClient {
   constructor(private key:string) {}

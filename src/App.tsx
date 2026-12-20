@@ -1471,10 +1471,18 @@ export default function App() {
       setImportProgress({ done: Math.min(imageFiles.length, i + chunk.length), total: imageFiles.length });
     }
 
+    try{
+      await upsertUserAssetsInIndexedDB(importedAssets,true);
+    }catch{
+      setImportProgress(null);
+      setToastMessage('Importen kunde inte sparas. Kontrollera ledigt utrymme.');
+      setTimeout(()=>setToastMessage(null),4500);
+      return;
+    }
     const updated = [...importedAssets, ...assetsRef.current];
     setAssets(updated);
     setImportProgress(null);
-    await persistChangedAssets(importedAssets, updated, false);
+    void getStorageEstimate(updated).then(setStorageInfo);
     setToastMessage([importedAssets.length+' sparade',skipped&&skipped+' redan importerade',failed&&failed+' misslyckades'].filter(Boolean).join(' · '));
     setTimeout(() => setToastMessage(null), 3500);
     if (importedAssets.length && !isOfflineMode && confirm('Analysera bilderna med OpenAI? Nedskalade bilder, beskrivningar och sökdata skickas till servern.')) runIndexingQueue(updated);
@@ -1619,6 +1627,12 @@ export default function App() {
           offline={isOfflineMode} aiError={aiError} switchMode={switchMode} device={localIndex}
           busy={isSearching} search={handleSearch} outcome={searchOutcome}
           progress={importProgress?'Importerar '+importProgress.done+' av '+importProgress.total:indexingPhase==='indexing'?'Analyserar '+indexingProgress.done+' av '+indexingProgress.total:''}
+          removeCopies={async ids=>{
+            await deleteUserAssetsFromIndexedDB(ids,true);
+            setAssets(old=>old.filter(a=>!ids.includes(a.localIdentifier)));
+            setToastMessage('Valda kopior har tagits bort.');
+            setTimeout(()=>setToastMessage(null),3500);
+          }}
           upload={handleImportFiles} favorite={handleToggleFavorite} open={show} tools={setActiveTab}
           premium={()=>setShowPaywallModal(true)}/>
         <PhotoDetailModal asset={activeAssets.find(a=>a.localIdentifier===detail)||null} allAssets={activeAssets} theme={theme}

@@ -54,6 +54,11 @@ export default function LocalLibrary(){
  return <>
  <Gallery local device={device} photos={items} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
   offline switchMode={()=>{}} aiError={false} search={()=>{}} busy={!!busy} outcome={null}
+  removeCopies={async ids=>{
+    await deleteUserAssetsFromIndexedDB(ids,true);
+    set(old=>old.filter(a=>!ids.includes(a.localIdentifier)));
+    announce('Valda kopior har tagits bort.');
+  }}
   upload={add} favorite={id=>{const a=items.find(a=>a.localIdentifier===id);if(a)void save({...a,isFavorite:!a.isFavorite})}}
   open={open} tools={()=>{}} premium={()=>{}} progress={busy} backup={backup}/>
  {notice&&<button className="pf-toast fixed bottom-28 left-1/2 -translate-x-1/2 text-white rounded-2xl p-4" onClick={()=>announce('')}>{notice} ×</button>}
@@ -62,7 +67,7 @@ export default function LocalLibrary(){
  <strong className="break-all">{photo.title}</strong>
  {photo.analysis&&<p>{[photo.analysis.description,...(photo.analysis.dominantColors||[])].filter(Boolean).join(' · ')}</p>}
  <form key={id} className="grid gap-3" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void save({...photo,personOrPet:String(d.get('person')).trim(),albumCategory:String(d.get('album')).trim()}).then(()=>open(''))}}>
- <input aria-label="Person" className="bg-white/10 p-3 rounded-xl" name="person" maxLength={60} defaultValue={photo.personOrPet} placeholder="Namn på person eller djur"/>
+ <input aria-label="Person" className="bg-white/10 p-3 rounded-xl" name="person" maxLength={60} defaultValue={photo.personOrPet} placeholder="Namn, separera med komma"/>
  <input aria-label="Album" className="bg-white/10 p-3 rounded-xl" name="album" maxLength={60} defaultValue={photo.albumCategory} placeholder="Album"/>
  <div className="flex gap-2"><button className={button+' bg-violet-500'}>Spara</button><button type="button" aria-label="Favorit" className={button+' bg-white/10'} onClick={()=>save({...photo,isFavorite:!photo.isFavorite})}><Heart fill={photo.isFavorite?'pink':'none'}/></button>
  <button type="button" className={button+' bg-white/10 ml-auto'} aria-label="Ta bort" onClick={async()=>{if(confirm('Ta bort kopian ur PicFinder?')){try{await deleteUserAssetsFromIndexedDB([id],true)}catch{alert('Kunde inte ta bort bilden.');return}set(items.filter(a=>a!==photo));open('')}}}><Trash2/></button></div></form></div></dialog>}
