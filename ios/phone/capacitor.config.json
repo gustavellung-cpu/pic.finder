@@ -1,0 +1,12 @@
+{
+  "appId": "com.picfinder.ios",
+  "appName": "PicFinder",
+  "webDir": "www",
+  "backgroundColor": "#080e21",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#080e21",
+    "scrollEnabled": true,
+    "preferredContentMode": "mobile"
+  }
+}
