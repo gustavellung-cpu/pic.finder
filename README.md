@@ -15,7 +15,7 @@ npm.cmd run dev
 | Servervariabel | Värde |
 | --- | --- |
 | OPENAI_API_KEY | Projektets OpenAI-nyckel med åtkomst till Responses och Embeddings. Lämna tom för lokal körning utan AI. |
-| OPENAI_INDEX_EFFORT / OPENAI_SEARCH_EFFORT | low respektive medium. Båda kan ställas på low eller medium. |
+| Modellnivå | Servern använder xhigh för både indexering och sökning med gpt-6.3-astra. Lokal AI är förvald. |
 | APP_URL | I produktion webbappens exakta HTTPS-ursprung utan avslutande snedstreck. |
 | AI_ACCESS_CODE | Separat slumpad åtkomstkod till AI för betrodda användare, minst 24 tecken i produktion. Skriv endast den koden i appens AI-dialog. |
 | OWNER_ADMIN_PASSCODE | Separat långt, slumpat ägarlösenord, minst 16 tecken i produktion. Kontrolleras av servern. |

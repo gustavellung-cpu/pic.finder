@@ -11,28 +11,32 @@ export default function LocalLibrary(){
  const device=useDeviceIndex(items,set,true);
  const [id,open]=useState(''),[light,setLight]=useState(false);
  const [busy,progress]=useState('Läser biblioteket…'),[notice,announce]=useState('');
- const picker=useRef<HTMLInputElement>(null);
+ useEffect(()=>{if(!notice)return;const t=setTimeout(()=>announce(''),4500);return ()=>clearTimeout(t)},[notice]);
  useEffect(()=>{loadLibraryFromIndexedDB().then(x=>set(x.userAssets)).catch(()=>announce('Webbläsaren kan inte öppna biblioteket.')).finally(()=>progress(''))},[]);
  const photo=items.find(a=>a.localIdentifier===id);
  async function add(files:File[]){
   if(busy)return;
   announce(''); void requestPersistentStorage();
   const valid=files.filter(isSupportedImageFile);
+  const known=new Set(items.map(a=>a.duplicateGroup).filter(Boolean));
+  let skipped=0;
   let failed=files.length-valid.length;
   for(const [i,f] of valid.entries()){
    progress('Importerar '+(i+1)+' av '+valid.length);
    try{
     const hash=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
     const duplicateGroup='sha256-'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+    if(known.has(duplicateGroup)){skipped++;continue}
     const {dataUrl,thumbnailUrl,width,height}=await optimizeImageFileForLibrary(f,1440,0.84);
     if(!width){const image=new Image();image.src=dataUrl;await image.decode()}
     const date=new Date(f.lastModified||Date.now()).toISOString();
     const a:IndexedAsset={localIdentifier:'user-upload-'+crypto.randomUUID(),imageUrl:dataUrl,thumbnailUrl,width,height,duplicateGroup,
       title:f.name.replace(/\.[^.]+$/,''),libraryId:'default',creationDate:date,modificationDate:date,status:'pending',isUserUpload:true,mediaType:'foto'};
-    await upsertUserAssetsInIndexedDB([a],true);set(old=>[a,...old]);
+    await upsertUserAssetsInIndexedDB([a],true);known.add(duplicateGroup);set(old=>[a,...old]);
    }catch{failed++}
   }
   progress('');
+  if(skipped)announce('Redan importerade bilder hoppades över ('+skipped+').');
   if(failed)announce(failed+' bilder kunde inte sparas. Kontrollera filformat och ledigt utrymme.');
  }
  async function save(a:IndexedAsset){
@@ -40,6 +44,8 @@ export default function LocalLibrary(){
   catch{alert('Kunde inte spara ändringen.')}
  }
  function backup(){
+  const bridge=(window as Window & {PicFinderExport?:{postMessage:(json:string)=>void}}).PicFinderExport;
+  if(bridge){bridge.postMessage(serializeLibraryBackup(items,DEFAULT_PHOTO_LIBRARIES));return}
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([serializeLibraryBackup(items,DEFAULT_PHOTO_LIBRARIES)],{type:'application/json'}));
   link.download='PicFinder-bibliotek.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
@@ -48,14 +54,20 @@ export default function LocalLibrary(){
  return <>
  <Gallery local device={device} photos={items} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
   offline switchMode={()=>{}} aiError={false} search={()=>{}} busy={!!busy} outcome={null}
+  removeCopies={async ids=>{
+    await deleteUserAssetsFromIndexedDB(ids,true);
+    set(old=>old.filter(a=>!ids.includes(a.localIdentifier)));
+    announce('Valda kopior har tagits bort.');
+  }}
   upload={add} favorite={id=>{const a=items.find(a=>a.localIdentifier===id);if(a)void save({...a,isFavorite:!a.isFavorite})}}
-  open={open} tools={()=>{}} premium={()=>{}} progress={busy||notice} backup={backup}/>
- {photo&&<dialog open className="pf-view fixed inset-0 w-full h-full max-w-none max-h-none bg-slate-950/95 text-white p-5 overflow-auto z-50"><div className="mx-auto max-w-2xl flex flex-col gap-4">
+  open={open} tools={()=>{}} premium={()=>{}} progress={busy} backup={backup}/>
+ {notice&&<button className="pf-toast fixed bottom-28 left-1/2 -translate-x-1/2 text-white rounded-2xl p-4" onClick={()=>announce('')}>{notice} ×</button>}
+ {photo&&<dialog open aria-label="Bilddetaljer" className="pf-view pf-meta fixed inset-0 w-full h-full max-w-none max-h-none bg-slate-950/95 text-white p-5 overflow-auto z-50"><div className="mx-auto max-w-2xl flex flex-col gap-4">
  <button className={button+' self-end bg-white/10'} onClick={()=>open('')}><X/>Stäng</button><img className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
  <strong className="break-all">{photo.title}</strong>
  {photo.analysis&&<p>{[photo.analysis.description,...(photo.analysis.dominantColors||[])].filter(Boolean).join(' · ')}</p>}
  <form key={id} className="grid gap-3" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void save({...photo,personOrPet:String(d.get('person')).trim(),albumCategory:String(d.get('album')).trim()}).then(()=>open(''))}}>
- <input aria-label="Person" className="bg-white/10 p-3 rounded-xl" name="person" maxLength={60} defaultValue={photo.personOrPet} placeholder="Namn på person eller djur"/>
+ <input aria-label="Person" className="bg-white/10 p-3 rounded-xl" name="person" maxLength={60} defaultValue={photo.personOrPet} placeholder="Namn, separera med komma"/>
  <input aria-label="Album" className="bg-white/10 p-3 rounded-xl" name="album" maxLength={60} defaultValue={photo.albumCategory} placeholder="Album"/>
  <div className="flex gap-2"><button className={button+' bg-violet-500'}>Spara</button><button type="button" aria-label="Favorit" className={button+' bg-white/10'} onClick={()=>save({...photo,isFavorite:!photo.isFavorite})}><Heart fill={photo.isFavorite?'pink':'none'}/></button>
  <button type="button" className={button+' bg-white/10 ml-auto'} aria-label="Ta bort" onClick={async()=>{if(confirm('Ta bort kopian ur PicFinder?')){try{await deleteUserAssetsFromIndexedDB([id],true)}catch{alert('Kunde inte ta bort bilden.');return}set(items.filter(a=>a!==photo));open('')}}}><Trash2/></button></div></form></div></dialog>}

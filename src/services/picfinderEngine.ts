@@ -322,6 +322,10 @@ const seasons = new Map([
 ]);
 const quantities = new Map(['noll','ett','två','tre','fyra','fem','sex','sju','åtta','nio','tio'].map((word,i)=>[word,String(i)]));
 const aliases = new Map([
+  ['människor','person'], ['människa','person'], ['personer','person'], ['personerna','person'],
+  ['people','person'], ['persons','person'],
+  ['delvisa','delvis'],['avskuren','delvis'],['avskurna','delvis'],['beskurna','delvis'],
+  ['bildkanten','bildkant'],['kanten','bildkant'],['kant','bildkant'],
   ['dog','hund'], ['dogs','hund'], ['cat','katt'], ['cats','katt'], ['car','bil'], ['cars','bil'],
   ['tulip','tulpan'], ['flower','blomma'], ['flowers','blomma'], ['receipt','kvitto'],
   ['screenshot','skärmdump'], ['screenshots','skärmdump'], ['skärmavbild','skärmdump'],
@@ -387,8 +391,7 @@ function relationEvidence(relations:string[], tokens:string[]) {
 }
 
 // Do not borrow a colour from the background when the subject has a known colour.
-function objectEvidence(asset:IndexedAsset, tokens:string[]) {
-  const objects=asset.analysis?.objects || [];
+function objectEvidence(asset:IndexedAsset, tokens:string[],objects:DetectedObject[]) {
   let bonus=relationEvidence(asset.analysis?.relations || [],tokens);
   if(bonus<0)return -1;
   for(let i=0;i<tokens.length-1;i++){
@@ -553,7 +556,14 @@ export function computeLexicalDetails(
   mode: 'search' | 'context' = 'search'
 ): Record<string, LexicalScoreDetail> {
   const parsed = parseSearchQuery(query);
-  const words = extractWords(parsed.positiveQuery).filter(w=>!filler.has(w)).map(canonical);
+  // Keep the count bound to the people described by the query.
+  const spoken=parsed.positiveQuery
+    .replace(/\b(?:syns|synlig|synliga)\b/gu,'')
+    .replace(/\b(?:bara|endast|precis|exakt)\s+(?=(?:delvis|en |två|tre|fyra|fem|\d))/gu,'')
+    .replace(/(?:^|\s)en\s+(?=(?:delvis\s+|avskuren\s+)?(?:person|människa)(?:\s|$))/gu,' 1 ');
+  const terms=extractWords(spoken).filter(w=>!filler.has(w)).map(canonical);
+  const partial=terms.includes('person') && (terms.includes('delvis')||terms.includes('bildkant'));
+  const words=partial ? terms.filter(w=>w!=='delvis'&&w!=='bildkant') : terms;
   const primary = [...new Set(words)];
   const expansions = [...new Set((intentHints?.expandedTerms || []).flatMap(extractWords)
     .filter(w=>!filler.has(w)).map(canonical).filter(w=>!primary.includes(w)))].slice(0,12);
@@ -571,7 +581,8 @@ export function computeLexicalDetails(
   for(const a of assets){
     const id=a.localIdentifier;
     const {title,ocr,objects,objectWords,tags,body,dateWords,all}=getPhotoIndex(a);
-    const binding=objectEvidence(a,words);
+    const relevant=partial?objects.filter(o=>o.name!=='person'||o.attributes?.includes('delvis')):objects;
+    const binding=partial&&!relevant.some(o=>o.name==='person')?-1:objectEvidence(a,words,relevant);
     const fields=phrases.length?phraseFields(a):[];
     const excludedHit=binding<0 || exclusions.some(t=>matchQueryFormsAgainstWords(t,all)>0) ||
       phrases.some(p=>p==='  '||!fields.some(field=>field.includes(p)));
@@ -588,7 +599,7 @@ export function computeLexicalDetails(
       const number=quantities.get(token) || token;
       const isDate=months.includes(token) || /^(vinter|sommar|höst|vår)$/.test(token) || /^(19|20)\d\d$/.test(token) && !ocrFocused;
       const countedSubject=KNOWN_COLOR_TOKENS.has(primary[index+1])?primary[index+2]:primary[index+1];
-      const counted=/^\d+$/.test(number) && countedSubject && objects.filter(o=>o.count!=null &&
+      const counted=/^\d+$/.test(number) && countedSubject && relevant.filter(o=>o.count!=null &&
         matchQueryFormsAgainstWords(countedSubject,searchableWords(o.name))>=0.9)
         .reduce((n,o)=>n+o.count!,0)===Number(number);
       const signal: [number,string][] = isDate && dateWords.length ?

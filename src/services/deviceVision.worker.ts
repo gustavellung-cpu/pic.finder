@@ -1,4 +1,5 @@
 import { ObjectDetector } from '@mediapipe/tasks-vision';
+import {confirmPeople} from './people';
 import { describeDevicePhoto } from './deviceVision';
 
 const runtime='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm/vision_wasm_module_internal';
@@ -35,7 +36,7 @@ async function startDetector(){
   try{
     return await ObjectDetector.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
       baseOptions:{modelAssetBuffer:new Uint8Array(weights),delegate:'CPU'},
-      runningMode:'IMAGE', scoreThreshold:0.44, maxResults:18
+      runningMode:'IMAGE', scoreThreshold:0.24, maxResults:40
     });
   }finally{
     URL.revokeObjectURL(wasmLoaderPath);
@@ -59,7 +60,14 @@ self.onmessage=async({data}:MessageEvent<string>)=>{
     let detections:ReturnType<ObjectDetector['detect']>['detections']=[];
     let colorOnly=!instance;
     if(instance){
-      try{detections=instance.detect(canvas).detections}catch{colorOnly=true}
+      try{
+        const raw=instance.detect(canvas).detections;
+        detections=confirmPeople(raw,canvas.width,canvas.height,({x,y,width,height})=>{
+          const tile=new OffscreenCanvas(width,height);
+          tile.getContext('2d')!.drawImage(canvas,x,y,width,height,0,0,width,height);
+          return instance.detect(tile).detections;
+        });
+      }catch{colorOnly=true}
     }
     self.postMessage({analysis:describeDevicePhoto(pixels,detections),colorOnly});
   }catch{self.postMessage({error:true})}

@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+}
+android {
+    namespace 'com.picfinder.android'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.picfinder.android'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/gallery')
+}
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.webkit:webkit:1.13.0'
+}
+// Ship the Pages build. No developer tools, server secrets or remote checkout.
+def gallery = tasks.register('bundleGallery', Sync) {
+    from('../../docs') { include 'index.html', 'assets/*', 'stars.svg', 'empty.svg' }
+    into layout.buildDirectory.dir('generated/gallery')
+    doFirst {
+        if (!file('../../docs/index.html').exists()) throw new GradleException('Run npm run pages first')
+    }
+}
+tasks.named('preBuild').configure { dependsOn gallery }

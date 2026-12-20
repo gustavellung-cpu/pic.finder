@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import {normalizeOpenAIKey, OpenAIClient, VISION_MODEL, EMBEDDING_MODEL, strictSchema} from './openai.ts';
+import {normalizeOpenAIKey, OpenAIClient, VISION_MODEL, EMBEDDING_MODEL, indexEffort, searchEffort, strictSchema} from './openai.ts';
 
 test('strict mode covers nested arrays and objects',()=>{
   const result=strictSchema({type:'array',items:{type:'object',properties:{title:{type:'string'}}}});
@@ -15,6 +15,9 @@ test('Responses uses resized JPEG, no storage and strict schema',async t=>{
     assert.equal(url,'https://api.openai.com/v1/responses');
     const body=JSON.parse(String(init.body));
     assert.equal(body.model,'gpt-6.3-astra');
+    assert.equal(body.reasoning.effort,'xhigh');
+    assert.equal(indexEffort,'xhigh');
+    assert.equal(searchEffort,'xhigh');
     assert.equal(body.text.format.strict,true);
     assert.equal(body.store,false);
     const img=await sharp(Buffer.from(body.input[0].content[0].image_url.split(',')[1],'base64')).metadata();

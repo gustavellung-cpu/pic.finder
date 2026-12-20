@@ -93,7 +93,7 @@ export const PhotoDetailModal: React.FC<Props> = ({
       className="pf-view fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xl animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="photo-modal-title"
+      aria-labelledby="photo-modal-title" data-photo-details=""
       onClick={onClose}
     >
       <div
