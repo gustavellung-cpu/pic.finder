@@ -59,22 +59,36 @@ export function Gallery(p:Props){
  const filtered=result?result.results.map(r=>byId.get(r.id)).filter((a):a is IndexedAsset=>!!a):
    scores?scoped.filter(a=>scores[a.localIdentifier]>0).sort((a,b)=>scores[b.localIdentifier]-scores[a.localIdentifier]):scoped;
  function clear(){type('');commit('');more(80)}
- function submit(e:React.FormEvent){e.preventDefault();if(!value.trim()||p.busy)return;commit(value.trim());if(!p.offline)p.search(value.trim())}
+ function submit(e:React.FormEvent){e.preventDefault();if(!value.trim()||p.busy)return;commit(value.trim());input.current?.blur();if(!p.offline)p.search(value.trim())}
  const albums=section===2&&!album&&!value;
  const showcase=!compact&&!sort&&!section&&!value&&filtered.length>=5;
  const title=album||sections[section][0];
  const at=filtered.findIndex(a=>a.localIdentifier===previewId);
  const selected=filtered[at];
  const working=p.busy||!!p.device.progress||!!p.progress;
+ useEffect(()=>{
+   function back(){
+     if(document.querySelector('.pf-meta[open]')){p.open('');return true}
+     if(previewId){view('');return true}
+     if(filter||menu){filters(false);settings(false);return true}
+     if(value){clear();return true}
+     if(album){select('');return true}
+     if(section){go(0);return true}
+     return false;
+   }
+   const root=window as Window & {picFinderBack?:()=>boolean};
+   root.picFinderBack=back;
+   return ()=>{delete root.picFinderBack};
+ });
  const amount=(p.progress||p.device.progress).match(/(\d+) av (\d+)/);
- return <div className="pf" data-theme={p.theme} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();p.upload(Array.from(e.dataTransfer.files))}}>
+ return <div className="pf" data-theme={p.theme} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!p.progress)p.upload(Array.from(e.dataTransfer.files))}}>
  <Intro/><header className="pf-head">
   <button className="pf-brand" onClick={()=>{go(0);select('');clear()}}><img src="./stars.svg" alt=""/>PicFinder{p.pro&&<small>PRO</small>}</button>
   <nav aria-label="Bilder">{sections.map(([name,Icon],i)=><button key={name} aria-current={section===i?'page':undefined} onClick={()=>{go(i);select('');clear()}}><span><Icon size={22}/></span>{name}</button>)}</nav>
   <div className="pf-actions">
    <button className="pf-round" aria-label="Inställningar" onClick={()=>settings(true)}><SlidersHorizontal size={19}/></button>
    <button className="pf-add" aria-label="Lägg till bilder" onClick={()=>file.current?.click()}><Plus size={21}/><span>Lägg till</span></button>
-   <input hidden ref={file} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]));e.target.value='';go(0);select('');clear()}}/>
+   <input hidden disabled={!!p.progress&&p.progress.startsWith("Importerar")} ref={file} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]));e.target.value='';go(0);select('');clear()}}/>
   </div>
  </header>
  <main key={title} aria-busy={p.busy}>
@@ -88,7 +102,7 @@ export function Gallery(p:Props){
  {amount&&<progress className="pf-progress" aria-label="Bearbetar bilder" max={Number(amount[2])} value={Number(amount[1])}/>}
  <form data-working={working} onSubmit={submit}><img className="pf-magic" alt="" src="./stars.svg"/><input ref={input} aria-label="Sök bilder" placeholder="Sök i dina bilder" enterKeyHint="search" value={value} onChange={e=>{type(e.target.value);commit('');more(80)}}/>
  {value&&<button type="button" aria-label="Rensa" onClick={()=>{clear();input.current?.focus()}}><X size={19}/></button>}
- <button type="submit" className="pf-send" aria-label="Sök" disabled={p.busy} onClick={()=>input.current?.focus()}>{working?<Sparkles size={20}/>:<Search size={21}/>}</button></form>
+ <button type="submit" className="pf-send" aria-label="Sök" disabled={p.busy} >{working?<Sparkles size={20}/>:<Search size={21}/>}</button></form>
  {p.device.failed&&p.offline&&!p.device.progress&&<p role="status">Lokal analys är ofullständig. <button onClick={p.device.retry}>Försök igen</button></p>}
  {value&&<p role="status">{p.busy||p.device.progress?'Söker…':filtered.length+(filtered.length===1?' träff · ':' träffar · ')+(result&&!result.textOnly?'AI-sökning':result?.fallbackReason?'Lokal sökning · '+result.fallbackReason:p.offline?'Lokal sökning':'Lokal sökning · OpenAI är inte tillgängligt')}</p>}
  {working&&!filtered.length?<div className="pf-grid" aria-label="Söker">{[1,2,3,4].map(n=><article key={n}/>)}</div>:albums?<div className="pf-albums">{Array.from(groups,([name,list])=><button key={name} onClick={()=>select(name)}><img alt="" src={list[0].thumbnailUrl||list[0].imageUrl}/><strong>{name}</strong><p>{list.length} bilder</p></button>)}</div>:

@@ -1427,16 +1427,19 @@ export default function App() {
 
     const targetLibId = activeLibraryIdRef.current === 'all' ? 'default' : activeLibraryIdRef.current;
     const importedAssets: IndexedAsset[] = [];
-    const batchSize = 6;
+    const known=new Set(assetsRef.current.filter(a=>a.libraryId===targetLibId).map(a=>a.duplicateGroup));
+    let skipped=0, failed=0;
+    const batchSize = 2;
     const timestampBase = Date.now();
 
     for (let i = 0; i < imageFiles.length; i += batchSize) {
       const chunk = imageFiles.slice(i, i + batchSize);
-      const processed = await Promise.all(
+      const processed = await Promise.allSettled(
         chunk.map(async (file, offset) => {
           const idx = i + offset;
           const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
           const duplicateGroup='sha256-'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+          if(known.has(duplicateGroup))return null;
           const { dataUrl, thumbnailUrl, width, height } = await optimizeImageFileForLibrary(file, 1440, 0.84);
           const modified = file.lastModified ? new Date(file.lastModified).toISOString() : new Date().toISOString();
           return {
@@ -1459,7 +1462,12 @@ export default function App() {
         })
       );
 
-      importedAssets.push(...processed);
+      for(const row of processed){
+        if(row.status==='rejected'){failed++;continue}
+        const next=row.value;
+        if(!next||known.has(next.duplicateGroup)){skipped++;continue}
+        known.add(next.duplicateGroup);importedAssets.push(next);
+      }
       setImportProgress({ done: Math.min(imageFiles.length, i + chunk.length), total: imageFiles.length });
     }
 
@@ -1467,9 +1475,9 @@ export default function App() {
     setAssets(updated);
     setImportProgress(null);
     await persistChangedAssets(importedAssets, updated, false);
-    setToastMessage(`${importedAssets.length} bilder sparades i biblioteket.`);
+    setToastMessage([importedAssets.length+' sparade',skipped&&skipped+' redan importerade',failed&&failed+' misslyckades'].filter(Boolean).join(' · '));
     setTimeout(() => setToastMessage(null), 3500);
-    if (!isOfflineMode && confirm('Analysera bilderna med OpenAI? Nedskalade bilder, beskrivningar och sökdata skickas till servern.')) runIndexingQueue(updated);
+    if (importedAssets.length && !isOfflineMode && confirm('Analysera bilderna med OpenAI? Nedskalade bilder, beskrivningar och sökdata skickas till servern.')) runIndexingQueue(updated);
   };
 
   const handleUploadPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
