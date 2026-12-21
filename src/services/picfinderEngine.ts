@@ -1,3 +1,4 @@
+import {equivalents,subjectTerms} from './photoVocabulary.ts';
 export interface DetectedObject {
   name: string;
   count?: number;
@@ -29,6 +30,7 @@ export interface ImageAnalysis {
   scene: string[];
   activities?: string[];
   dominantColors?: string[];
+  backgroundColors?: string[];
   visibleText?: string | null;
   tags: string[];
   confidence?: AnalysisConfidence;
@@ -54,6 +56,7 @@ export interface IndexedAsset {
   isUserUpload?: boolean;
   mediaType?: string;
   descriptionText?: string;
+  searchNotes?: string;
   analysis?: ImageAnalysis;
   documentProof?: string;
   ocrText?: string;
@@ -314,7 +317,9 @@ export function matchTokenAgainstWords(token: string, words: string[]): number {
 const filler = new Set((
   'hitta visa visas söker sök bilder bilderna bild bilden foton fotona fotografi fotografier foto fotot ' +
   'alla mina min mitt mig där finns det den de som med och av från på till är en ett i vid om när visar ' +
-  'kan du jag vill se the a an of photos with and show me pictures'
+  'kan du jag vill se ni ser syns synlig synliga bara endast exakt precis ' +
+  'föreställer innehåller tillsammans mot även både hittar varav här också att få fram ' +
+  'the a an of photos with and show me pictures picture photo find in on at is are there where visible only exactly my'
 ).split(' '));
 const months = 'januari februari mars april maj juni juli augusti september oktober november december'.split(' ');
 const seasons = new Map([
@@ -334,23 +339,23 @@ const aliases = new Map([
   ['ögon','öga'], ['ögonen','öga'], ['händer','hand'], ['händerna','hand'], ['män','man'], ['barnen','barn']
 ]);
 function canonical(word:string) {
-  return Object.hasOwn(COLOR_CANONICAL,word) ? COLOR_CANONICAL[word] : seasons.get(word) || aliases.get(word) || word;
+  return Object.hasOwn(COLOR_CANONICAL,word) ? COLOR_CANONICAL[word] : seasons.get(word) || equivalents.get(word) || aliases.get(word) || word;
 }
 function searchableWords(text:string): string[] {
   return extractWords(text).flatMap(word=>{
     const term=canonical(word);
     const color=term.replace(/^(ljus|mörk|blek|klar)/,'');
     if(color!==term && KNOWN_COLOR_TOKENS.has(color))return [term,canonical(color)];
-    if(/^(sport|racing|person|last|brand|polis|el|hyr|leksaks)bil(en|ar|arna)?$/.test(term))return [term,'bil'];
+    if(/^(sport|racing|person|brand|polis|el|hyr|leksaks)bil(en|ar|arna)?$/.test(term))return [term,'bil','fordon'];
     if(/^snö(fall|ig|täckt|klädd|boll|driva)/.test(term))return [term,'snö'];
     if(term==='svartvit'||term==='svartvitt')return [term,'svart','vit'];
-    return [term];
+    return subjectTerms(term);
   });
 }
 function matchQueryFormsAgainstWords(token: string, words: string[]): number {
   if(!token)return 0;
   if(words.includes(token))return 1;
-  if(/^\d+$/.test(token))return 0;
+  if(/^\d+$/.test(token) || token==='person')return 0;
   let best=0;
   for(const form of expandSwedishQueryToken(token)){
     if(words.includes(form))return 0.94;
@@ -366,58 +371,121 @@ function matchQueryFormsAgainstWords(token: string, words: string[]): number {
   return best;
 }
 
-// Check order within each relation independently. A dog behind a cat is not a cat behind a dog.
+// Bind modifiers to individual detections before counting. A blue and a red car
+// cannot satisfy either "two red cars" or "one red and blue car".
 const directional = new Set(['bakom','framför','ovanför','under','vänster','höger']);
-function relationEvidence(relations:string[], tokens:string[]) {
-  let bonus=0;
-  for(let i=1;i<tokens.length-1;i++){
-    const relation=tokens[i];
-    if(!directional.has(relation))continue;
-    let forward=false, reverse=false;
-    for(const text of relations){
-      const words=searchableWords(text);
-      const pivot=words.indexOf(relation);
-      if(pivot<1)continue;
-      const before=words.slice(0,pivot), after=words.slice(pivot+1);
-      const matches=(a:string,b:string)=>matchQueryFormsAgainstWords(a,before)>=0.9&&
-        matchQueryFormsAgainstWords(b,after)>=0.9;
-      forward ||= matches(tokens[i-1],tokens[i+1]);
-      reverse ||= matches(tokens[i+1],tokens[i-1]);
-    }
-    if(forward)bonus+=3;
-    else if(reverse)return -1;
-  }
-  return bonus;
+const locations = new Set(['vänster','höger','mitten']);
+const partialWord=(word:string)=>word==='delvis'||word==='bildkant';
+const quantity=(word:string)=>quantities.get(word) || (/^[1-9]\d?$/.test(word)?word:undefined);
+const isModifier=(word:string)=>KNOWN_COLOR_TOKENS.has(word)||partialWord(word)||!!quantity(word);
+function subjectIndex(objects:DetectedObject[]){
+  return objects.map(o=>{
+    const names=searchableWords(o.name).flatMap(subjectTerms);
+    const colors=(o.attributes||[]).flatMap(attr=>{
+      const words=searchableWords(attr);
+      return words.filter(w=>KNOWN_COLOR_TOKENS.has(w) &&
+        (extractWords(attr).length===1 || names.some(n=>words.includes(n)) || words.includes('päls')));
+    });
+    const partial=(o.attributes||[]).some(a=>searchableWords(a).some(partialWord));
+    return {names,colors,count:o.count,partial,places:searchableWords(o.locationInFrame||'')};
+  });
+}
+function subjectPositions(tokens:string[]){
+  return tokens.map((t,i)=>isModifier(t)||directional.has(t)||t==='mitten'||t==='minst'||t==='högst'?-1:i)
+    .filter(i=>i>=0);
 }
 
-// Do not borrow a colour from the background when the subject has a known colour.
-function objectEvidence(asset:IndexedAsset, tokens:string[],objects:DetectedObject[]) {
-  let bonus=relationEvidence(asset.analysis?.relations || [],tokens);
-  if(bonus<0)return -1;
-  for(let i=0;i<tokens.length-1;i++){
-    const modifier=tokens[i];
-    const count=quantities.get(modifier) || (/^[1-9]\d?$/.test(modifier)?modifier:undefined);
-    if(!count && !KNOWN_COLOR_TOKENS.has(modifier))continue;
-    const subject=count && KNOWN_COLOR_TOKENS.has(tokens[i+1])?tokens[i+2]:tokens[i+1];
-    if(!subject)continue;
-    const matches=objects.filter(o=>matchQueryFormsAgainstWords(subject,searchableWords(o.name))>=0.9);
-    if(!matches.length)continue;
-    if(count){
-      if(matches.every(o=>o.count!=null)){
-        if(matches.reduce((sum,o)=>sum+o.count!,0)!==Number(count))return -1;
-        bonus+=3;
-      }
-    }else{
-      const colors=matches.map(o=>(o.attributes||[]).flatMap(attr=>{
-        const words=searchableWords(attr);
-        return words.filter(w=>KNOWN_COLOR_TOKENS.has(w) &&
-          (extractWords(attr).length===1 || words.includes(subject) || words.includes('päls')));
-      }));
-      if(colors.some(group=>group.includes(modifier)))bonus+=3;
-      else if(colors.every(group=>group.length>0))return -1;
+function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof indexPhoto>) {
+  const {subjects,relations}=index;
+  const bound=new Set<string>();
+  let bonus=0;
+  // Only treat a direction between two nouns as a relation. A trailing
+  // "till vänster" describes a position in the frame.
+  for(const [k,i] of nouns.entries()){
+    const subject=tokens[i], end=nouns[k+1]??tokens.length;
+    const matches=subjects.filter(o=>matchQueryFormsAgainstWords(subject,o.names)>=0.9);
+    const relation=tokens.slice(i+1,end).find(t=>directional.has(t));
+    const other=tokens[end];
+    if(relation && other && matches.length && subjects.some(o=>matchQueryFormsAgainstWords(other,o.names)>=0.9)){
+      const forward=relations.some(words=>{
+        const pivot=words.indexOf(relation);
+        return pivot>0 && matchQueryFormsAgainstWords(subject,words.slice(0,pivot))>=0.9 &&
+          matchQueryFormsAgainstWords(other,words.slice(pivot+1))>=0.9;
+      });
+      if(!forward)return null;
+      bonus+=3;
+    }
+    const colors:string[]=[];
+    let j=i-1, partial=false;
+    while(j>=0 && (KNOWN_COLOR_TOKENS.has(tokens[j]) || partialWord(tokens[j]))){
+      if(partialWord(tokens[j]))partial=true;
+      else colors.push(tokens[j]);
+      j--;
+    }
+    const n=quantity(tokens[j]);
+    const op=tokens[j-1];
+    const trailing=tokens.slice(i+1,end);
+    if(subject==='person' && trailing.some(partialWord) && (end===tokens.length||!trailing.some(quantity)))partial=true;
+    const place=locations.has(trailing[0]) && (!other || !directional.has(trailing[0]))?trailing[0]:undefined;
+    const labelled=colors.length>0 && index.noteLines.some(line=>
+      (' '+line+' ').includes(' '+[...colors].reverse().join(' ')+' '+subject+' '));
+    if(subject==='bakgrund' && colors.length && index.backdrop){
+      if(!colors.every(c=>index.backdrop!.includes(c)) && !labelled)return null;
+      bonus+=3;
+    }
+    if(!matches.length){
+      if(partial && subject==='person')return null;
+      continue;
+    }
+    if(!partial && !colors.length && !place && !n)continue;
+    const candidates=matches.filter(o=>(!partial || o.partial) && (!place || !o.places.length || o.places.includes(place))
+      && (labelled && !n && !partial && !place || !o.colors.length || colors.every(c=>o.colors.includes(c))));
+    if(!candidates.length)return null;
+    if(colors.length && candidates.some(o=>o.colors.length))bonus+=3;
+    if(partial)bonus+=2;
+    if(place && candidates.some(o=>o.places.includes(place)))bonus+=2;
+    if(n && candidates.every(o=>o.count!=null)){
+      const actual=candidates.reduce((sum,o)=>sum+o.count!,0);
+      if(op==='minst'?actual<Number(n):op==='högst'?actual>Number(n):actual!==Number(n))return null;
+      bound.add(tokens[j]);bonus+=3;
     }
   }
-  return bonus;
+  return {bonus,bound};
+}
+
+// Keep quoted text intact and evaluate each complete alternative separately.
+function alternatives(query:string){
+  const parts:string[]=[];
+  let start=0, quoted=false;
+  for(const m of query.matchAll(/["“”„]|\||(?:^|\s)(?:eller|or)(?=\s|$)/giu)){
+    if(/^["“”„]$/.test(m[0])){quoted=!quoted;continue}
+    if(quoted)continue;
+    parts.push(query.slice(start,m.index).trim());
+    start=m.index!+m[0].length;
+  }
+  parts.push(query.slice(start).trim());
+  return parts.filter(Boolean);
+}
+function descriptionTokens(text:string){
+  const spoken=(' '+text+' ')
+    .replace(/ (?:en grupp (?:med )?|flera |flera stycken |multiple )(?=personer |människor |folk |people )/gu,' minst 2 ')
+    .replace(/ (\d+)(?:st(?:ycken)?)?(?:\s+|(?=pers))/gu,' $1 ')
+    .replace(/ (?:ett par|ett par stycken) (?=personer |människor |hundar |katter |bilar )/gu,' 2 ')
+    .replace(/ (?:en|ett) (?:enda|ensam|ensamt) /gu,' 1 ')
+    .replace(/ (\p{L}+|\d+) (?:stycken|st) /gu,' $1 ')
+    .replace(/ (?:varav|därav) (\p{L}+|\d+) (?:som |av dem |bara |syns |är )*delvis(?: syns)?(?= |$)/gu,' $1 delvis personer')
+    .replace(/ (?:där |som )?(?:man|jag|vi) (?:kan )?(?:ser|se|hittar) /gu,' ')
+    .replace(/ (?:fler än|mer än) (\p{L}+|\d+) /gu,(phrase,t)=>quantity(t)?' minst '+(Number(quantity(t))+1)+' ':phrase)
+    .replace(/ (?:at least|åtminstone) /gu,' minst ').replace(/ (?:at most|max|maximalt) /gu,' högst ')
+    .replace(/ (minst|högst|exakt) (?:en|ett|one)(?= )/gu,' $1 1')
+    .replace(/ (?:en|one) (?=(?:delvis |avskuren )?(?:person|människa) )/gu,' 1 ')
+    .replace(/ (?:svart och vit|svart vit|black and white)(?:a|t)? /gu,' svartvit ')
+    .replace(/ (?:till )?(vänster|höger) sida /gu,' $1 ')
+    .replace(/ (\p{L}+) (?:som )?är (\p{L}+)(?= |$)/gu,(m,noun,w)=>KNOWN_COLOR_TOKENS.has(canonical(w))?' '+w+' '+noun:m)
+    .replace(/ (?:varav|därav) (\p{L}+|\d+) (?:är |syns |bara |vid |i )*(delvis|avskurna|kanten|bildkanten)(?= |$)/gu,' $1 $2 personer');
+  const words=extractWords(spoken).filter(w=>!filler.has(w)).map(canonical)
+    .flatMap(w=>w==='svartvit'?['svart','vit']:[w]);
+  return words;
 }
 
 // Build search document matching PicFinder.kt SearchDocument builder
@@ -528,14 +596,20 @@ function indexPhoto(a:IndexedAsset) {
     const ocr=searchableWords([a.ocrText,analysis?.visibleText].join(' '));
     const objects=analysis?.objects || [];
     const objectWords=searchableWords(objects.flatMap(o=>[o.name,...(o.attributes||[]),o.locationInFrame]).join(' '));
-    const tags=searchableWords([...(analysis?.tags||[]),...(analysis?.dominantColors||[]),
+    const backdrop=analysis?.backgroundColors;
+    const subjects=subjectIndex(objects);
+    const relations=[...(analysis?.relations||[]),...(a.searchNotes||'').split('\n')].map(searchableWords);
+    const noteLines=(a.searchNotes||'').split('\n').map(l=>extractWords(l).map(canonical).join(' '));
+    const notes=searchableWords(a.searchNotes||'');
+    const format=a.width && a.height ? a.width===a.height?'kvadratisk':a.width>a.height?'liggande':'stående':'';
+    const tags=searchableWords([a.isFavorite?'favorit':'',format,backdrop?.length?'bakgrund':'',...(backdrop||[]),...(analysis?.tags||[]),...(analysis?.dominantColors||[]),
       analysis?.mediaType || a.mediaType,a.albumCategory].join(' '));
     const body=searchableWords([a.descriptionText,analysis?.description,...(analysis?.scene||[]),
       ...(analysis?.relations||[]),...(analysis?.activities||[]),!analysis?a.searchDocument:''].join(' '));
     const date=new Date(a.creationDate);
     const dateWords=Number.isFinite(date.getTime())?[getSeason(date),months[date.getMonth()],String(date.getFullYear())]:[];
-    const all=[...title,...tags,...objectWords,...ocr,...body,...dateWords];
-    return {title,ocr,objects,objectWords,tags,body,dateWords,all};
+    const all=[...title,...tags,...objectWords,...ocr,...body,...notes,...dateWords];
+    return {title,ocr,subjects,relations,notes,noteLines,backdrop,objectWords,tags,body,dateWords,all};
 }
 
 // The app replaces updated assets immutably. Weak keys free the index with the photo.
@@ -555,16 +629,33 @@ export function computeLexicalDetails(
   intentHints?: SearchIntentHints,
   mode: 'search' | 'context' = 'search'
 ): Record<string, LexicalScoreDetail> {
-  const parsed = parseSearchQuery(query);
-  // Keep the count bound to the people described by the query.
-  const spoken=parsed.positiveQuery
-    .replace(/\b(?:syns|synlig|synliga)\b/gu,'')
-    .replace(/\b(?:bara|endast|precis|exakt)\s+(?=(?:delvis|en |två|tre|fyra|fem|\d))/gu,'')
-    .replace(/(?:^|\s)en\s+(?=(?:delvis\s+|avskuren\s+)?(?:person|människa)(?:\s|$))/gu,' 1 ');
-  const terms=extractWords(spoken).filter(w=>!filler.has(w)).map(canonical);
-  const partial=terms.includes('person') && (terms.includes('delvis')||terms.includes('bildkant'));
-  const words=partial ? terms.filter(w=>w!=='delvis'&&w!=='bildkant') : terms;
-  const primary = [...new Set(words)];
+  const choices=alternatives(query);
+  if(choices.length<2)return scoreDescription(choices[0]??'',assets,intentHints,mode);
+  const overall:Record<string,LexicalScoreDetail>=Object.create(null);
+  for(const choice of choices){
+    // Global intent hints may contain exclusions from a different branch.
+    const scores=scoreDescription(choice,assets,undefined,mode);
+    for(const [id,d] of Object.entries(scores)){
+      const prev=overall[id];
+      if(!prev || (!d.excludedHit && (prev.excludedHit || d.score>prev.score)))overall[id]=d;
+    }
+  }
+  return overall;
+}
+
+function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchIntentHints|undefined,mode:'search'|'context') {
+  // Negating "a red car" must still allow a blue car next to a red dog.
+  const excludedPairs:{color:string,subject:string}[]=[];
+  const cleaned=query.replace(/["“”„][^"“”„]*["“”„]|\b(?:utan|inte|ej|without|not)\s+(?:(?:en|ett|någon|några|a|an)\s+)?(\p{L}+)\s+(\p{L}+)/giu,
+    (match,modifier,noun)=>{
+      if(!modifier || !KNOWN_COLOR_TOKENS.has(canonical(modifier.toLowerCase())) || filler.has(noun.toLowerCase()))return match;
+      excludedPairs.push({color:canonical(modifier.toLowerCase()),subject:canonical(noun.toLowerCase())});
+      return ' ';
+    });
+  const parsed = parseSearchQuery(cleaned);
+  const words=descriptionTokens(parsed.positiveQuery);
+  const nouns=subjectPositions(words);
+  const primary=[...new Set(words.filter(w=>w!=='minst' && w!=='högst' && !(words.includes('person')&&partialWord(w))))];
   const expansions = [...new Set((intentHints?.expandedTerms || []).flatMap(extractWords)
     .filter(w=>!filler.has(w)).map(canonical).filter(w=>!primary.includes(w)))].slice(0,12);
   const hintedExclusions=(intentHints?.excludedTerms||[]).filter(t=>typeof t==='string')
@@ -573,37 +664,38 @@ export function computeLexicalDetails(
   const ocrFocused = parsed.ocrFocused || intentHints?.ocrFocused;
   const details:Record<string,LexicalScoreDetail> = Object.create(null);
   const phraseFields = (asset:IndexedAsset) => [asset.title,asset.personOrPet,asset.analysis?.suggestedTitle,
-    asset.analysis?.primarySubject,asset.ocrText,asset.analysis?.visibleText].filter(Boolean)
+    asset.analysis?.primarySubject,asset.ocrText,asset.analysis?.visibleText,...(asset.searchNotes||'').split('\n')].filter(Boolean)
     .map(field=>' '+extractWords(field!).join(' ')+' ');
   const phrases=parsed.exactPhrases.map(p=>' '+extractWords(p).join(' ')+' ');
-  if(!primary.length && !phrases.length && !exclusions.length)return details;
+  if(!primary.length && !phrases.length && !exclusions.length && !excludedPairs.length)return details;
   let maxScore=0;
   for(const a of assets){
     const id=a.localIdentifier;
-    const {title,ocr,objects,objectWords,tags,body,dateWords,all}=getPhotoIndex(a);
-    const relevant=partial?objects.filter(o=>o.name!=='person'||o.attributes?.includes('delvis')):objects;
-    const binding=partial&&!relevant.some(o=>o.name==='person')?-1:objectEvidence(a,words,relevant);
+    const index=getPhotoIndex(a);
+    const {title,ocr,notes,objectWords,tags,body,dateWords,all}=index;
+    const evidence=objectEvidence(words,nouns,index);
     const fields=phrases.length?phraseFields(a):[];
-    const excludedHit=binding<0 || exclusions.some(t=>matchQueryFormsAgainstWords(t,all)>0) ||
+    const excludedHit=excludedPairs.some(({color,subject})=>
+      index.subjects.some(o=>o.colors.includes(color)&&matchQueryFormsAgainstWords(subject,o.names)>=0.9) ||
+      index.noteLines.some(l=>(' '+l+' ').includes(' '+color+' '+subject+' '))) ||
+      exclusions.some(t=>matchQueryFormsAgainstWords(t,all)>0) ||
       phrases.some(p=>p==='  '||!fields.some(field=>field.includes(p)));
-    if(excludedHit){
+    if(!evidence || excludedHit){
       details[id]={excludedHit:true,score:0,reasons:[]};
       continue;
     }
     const reasons=new Set<string>();
-    let score=phrases.length*6+binding;
+    let score=phrases.length*6+evidence.bonus;
     if(phrases.length)reasons.add('Exakt fras');
-    if(binding>0)reasons.add('Objektdetaljer');
+    if(evidence.bonus>0)reasons.add('Objektdetaljer');
     let missing=0, hardMiss=false;
-    for(const [index,token] of primary.entries()){
+    for(const token of primary){
       const number=quantities.get(token) || token;
       const isDate=months.includes(token) || /^(vinter|sommar|höst|vår)$/.test(token) || /^(19|20)\d\d$/.test(token) && !ocrFocused;
-      const countedSubject=KNOWN_COLOR_TOKENS.has(primary[index+1])?primary[index+2]:primary[index+1];
-      const counted=/^\d+$/.test(number) && countedSubject && relevant.filter(o=>o.count!=null &&
-        matchQueryFormsAgainstWords(countedSubject,searchableWords(o.name))>=0.9)
-        .reduce((n,o)=>n+o.count!,0)===Number(number);
+      const counted=evidence.bound.has(token);
       const signal: [number,string][] = isDate && dateWords.length ?
         [[dateWords.includes(token)?3:0,'Datum']] : [
+          [matchQueryFormsAgainstWords(token,notes)*3.6,'Egen beskrivning'],
           [matchQueryFormsAgainstWords(token,title)*3.2,'Huvudmotiv'],
           [matchQueryFormsAgainstWords(token,objectWords)*2.9,'Objekt'],
           [matchQueryFormsAgainstWords(token,tags)*2.5,'Tagg'],
@@ -1029,4 +1121,3 @@ export function computeTagSimilarity(tagsA: string[], tagsB: string[]): number {
 
   return intersectionCount / unionSize;
 }
-

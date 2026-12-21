@@ -130,6 +130,7 @@ interface Props {
   storageInfo?: StorageEstimateInfo | null;
   onResetDatabase: () => void;
   onToggleFavorite: (id: string) => void;
+  onSaveNotes?:(id:string,notes:string)=>void;
   onNamePerson:(id:string,name:string)=>void;
   onDeleteAsset: (id: string) => void;
   onMergeDuplicates: (group: string, preferredAssetId?: string) => void;
@@ -174,6 +175,7 @@ export const PhoneSimulator: React.FC<Props> = ({
   storageInfo,
   onResetDatabase,
   onToggleFavorite,
+  onSaveNotes,
   onNamePerson,
   onDeleteAsset,
   onMergeDuplicates,
@@ -3447,6 +3449,7 @@ export const PhoneSimulator: React.FC<Props> = ({
         theme={theme}
         onClose={() => setSelectedAsset(null)}
         onToggleFavorite={onToggleFavorite}
+        onSaveNotes={onSaveNotes}
         onNamePerson={onNamePerson} onDeleteAsset={onDeleteAsset}
         onRescanAsset={onRescanAsset}
         onSelectAsset={(next) => {

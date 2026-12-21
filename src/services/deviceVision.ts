@@ -1,28 +1,11 @@
 import type {Detection} from '@mediapipe/tasks-vision';
 import type {ImageAnalysis, IndexedAsset} from './picfinderEngine';
 
+import {categories} from './photoVocabulary';
 import {nearBoundary} from './people';
 const OLD_DEVICE_MODEL = 'EfficientDet-Lite0 · lokal';
 export const DEVICE_MODEL = 'EfficientDet-Lite0 · lokal v2';
 export const COLOR_MODEL = 'Lokal färganalys';
-const categories:Record<string,string> = {
-  person:'person', bicycle:'cykel', car:'bil', motorcycle:'motorcykel', airplane:'flygplan',
-  bus:'buss', train:'tåg', truck:'lastbil', boat:'båt', 'traffic light':'trafikljus',
-  'fire hydrant':'brandpost', 'stop sign':'stoppskylt', 'parking meter':'parkeringsautomat',
-  bench:'bänk', bird:'fågel', cat:'katt', dog:'hund', horse:'häst', sheep:'får', cow:'ko',
-  elephant:'elefant', bear:'björn', zebra:'zebra', giraffe:'giraff', backpack:'ryggsäck',
-  umbrella:'paraply', handbag:'handväska', tie:'slips', suitcase:'resväska', frisbee:'frisbee',
-  skis:'skidor', snowboard:'snowboard', 'sports ball':'boll', kite:'drake', 'baseball bat':'basebollträ',
-  'baseball glove':'basebollhandske', skateboard:'skateboard', surfboard:'surfbräda',
-  'tennis racket':'tennisracket', bottle:'flaska', 'wine glass':'vinglas', cup:'kopp',
-  fork:'gaffel', knife:'kniv', spoon:'sked', bowl:'skål', banana:'banan', apple:'äpple',
-  sandwich:'smörgås', orange:'apelsin', broccoli:'broccoli', carrot:'morot', 'hot dog':'varmkorv',
-  pizza:'pizza', donut:'munk', cake:'tårta', chair:'stol', couch:'soffa', 'potted plant':'krukväxt',
-  bed:'säng', 'dining table':'bord', toilet:'toalett', tv:'tv', laptop:'dator', mouse:'datormus',
-  remote:'fjärrkontroll', keyboard:'tangentbord', 'cell phone':'mobiltelefon', microwave:'mikrovågsugn',
-  oven:'ugn', toaster:'brödrost', sink:'diskho', refrigerator:'kylskåp', book:'bok', clock:'klocka',
-  vase:'vas', scissors:'sax', 'teddy bear':'nalle', 'hair drier':'hårtork', toothbrush:'tandborste'
-};
 const extraTags:Record<string,string[]> = {
   person:['människa','folk'], dog:['djur','husdjur','vovve'], cat:['djur','husdjur','kisse'],
   bicycle:['fordon'], car:['fordon'], bus:['fordon'], truck:['fordon'], airplane:['flyg'],
@@ -44,7 +27,7 @@ function color(r:number,g:number,b:number) {
   return h<309?'lila':'rosa';
 }
 
-function palette(image:Pixels,box?:Detection['boundingBox']) {
+function palette(image:Pixels,box?:Detection['boundingBox'],mask?:Uint8Array) {
   const {width:w,height:h,data}=image;
   const counts=new Map<string,number>();
   // The centre of a detection is less likely to include the background.
@@ -55,21 +38,29 @@ function palette(image:Pixels,box?:Detection['boundingBox']) {
   let n=0;
   for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){
     const i=4*(y*w+x);
-    if(data[i+3]<160)continue;
+    if(data[i+3]<160 || mask?.[y*w+x])continue;
     const c=color(data[i],data[i+1],data[i+2]);
     counts.set(c,(counts.get(c)||0)+1);n++;
   }
-  return [...counts].filter(([,v])=>v>=n*(box?.width?0.25:0.105))
+  // Don't infer the backdrop from tiny gaps between subjects.
+  if(mask && n<w*h*.025)return [];
+  return [...counts].filter(([,v])=>v>=n*(mask?0.24:box?.width?0.25:0.105))
     .sort((a,b)=>b[1]-a[1]).slice(0,box?2:3).map(([c])=>c);
 }
 
 export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageAnalysis {
   const dominantColors=palette(pixels);
   const tags=new Set<string>();
+  const {width,height}=pixels;
+  const mask=new Uint8Array(width*height);
   const items=detections.flatMap(d=>{
     const c=d.categories[0], b=d.boundingBox;
     if(!b||!c||c.score<0.44||!Object.hasOwn(categories,c.categoryName))return [];
     const key=c.categoryName,name=categories[key];
+    const x0=Math.max(0,Math.floor(b.originX)),x1=Math.min(width,Math.ceil(b.originX+b.width));
+    for(let row=Math.max(0,Math.floor(b.originY));row<Math.min(height,b.originY+b.height);row++){
+      mask.fill(1,row*width+x0,row*width+x1);
+    }
     tags.add(name);
     for(const word of extraTags[key]||[])tags.add(word);
     const x=(b.originX+b.width/2)/pixels.width, y=(b.originY+b.height/2)/pixels.height;
@@ -96,6 +87,7 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
   }).join(' · ')+(partial?' · '+partial+' vid bildkanten':'');
   return {
     description:description || '', primarySubject:names[0], mediaType:'foto', scene:[],
+    backgroundColors:items.length?palette(pixels,undefined,mask):[],
     dominantColors, relations:[...new Set(relations)], tags:[...tags],
     objects:items.map(({name,locationInFrame,attributes})=>({name,count:1,locationInFrame,attributes}))
   };

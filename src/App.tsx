@@ -1219,6 +1219,18 @@ export default function App() {
   };
 
   // Reverse Visual Search: embed a reference image with text-embedding-3-large & rank similar photos
+  const saveSearchNotes = async (id:string, searchNotes:string) => {
+    const next=assetsRef.current.map(a=>a.localIdentifier===id && a.isUserUpload?{...a,searchNotes}:a);
+    const changed=next.filter(a=>a.localIdentifier===id && a.isUserUpload);
+    if(!changed.length)return;
+    try{
+      await upsertUserAssetsInIndexedDB(changed,true);
+      setAssets(old=>old.map(a=>a.localIdentifier===id?{...a,searchNotes}:a));
+      setToastMessage('Beskrivningarna har sparats.');
+    }catch{setToastMessage('Kunde inte spara beskrivningarna.')}
+    setTimeout(()=>setToastMessage(null),3500);
+  };
+
   const handleVisualSearch = async (imageBase64OrUrl: string, sourceLabel = 'Visuell bildsökning', excludeId?: string) => {
     if (!imageBase64OrUrl) return;
     if (!tryConsumeSearch(sourceLabel, 'search')) {
@@ -1638,6 +1650,7 @@ export default function App() {
         <PhotoDetailModal asset={activeAssets.find(a=>a.localIdentifier===detail)||null} allAssets={activeAssets} theme={theme}
           onClose={()=>show('')} onToggleFavorite={handleToggleFavorite} onSelectAsset={a=>show(a.localIdentifier)}
           onDeleteAsset={handleDeleteAsset} onRescanAsset={isOfflineMode?undefined:handleRescanAsset}
+          onSaveNotes={saveSearchNotes}
           onNamePerson={(id,name)=>{
             const next=assetsRef.current.map(a=>a.localIdentifier===id?{...a,personOrPet:name}:a);
             setAssets(next);
@@ -1972,6 +1985,7 @@ export default function App() {
             storageInfo={storageInfo}
             onResetDatabase={handleResetDatabase}
             onToggleFavorite={handleToggleFavorite}
+            onSaveNotes={saveSearchNotes}
             onNamePerson={(id,name)=>{
               const next=assetsRef.current.map(a=>a.localIdentifier===id?{...a,personOrPet:name}:a);
               setAssets(next);

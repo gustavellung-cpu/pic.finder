@@ -119,7 +119,7 @@ export function Gallery(p:Props){
  <button className="pf-heart" aria-label={'Favorit '+a.title} aria-pressed={!!a.isFavorite} onClick={()=>p.favorite(a.localIdentifier)}><Heart size={20} fill={a.isFavorite?'white':'none'}/></button>
  </article>)}</div>}
  {!albums&&filtered.length>limit&&<button className="pf-add" onClick={()=>more(limit+80)}>Visa fler</button>}
- {!working&&!(albums?groups.size:filtered.length)&&<div className="pf-empty">{!value&&section===0?<img src="./empty.svg" alt="" className="pf-art"/>:section===1?<Heart size={38}/>:<Search size={38}/>}<h2>{value?'Inga träffar':section===1?'Inga favoriter än':section===2?'Inga album än':'Börja med en bild'}</h2><p>{value?'Prova färre detaljer eller sätt citattecken runt en exakt fras.':section===1?'Tryck på hjärtat på en bild för att spara den här.':section===2?'Lägg till bilder i biblioteket för att skapa album.':'Välj foton från mobilen. De sparas och analyseras på den här enheten.'}</p>{!section&&!value&&<button className="pf-add" onClick={()=>file.current?.click()}><PlusCircle size={20}/>Välj bilder</button>}
+ {!working&&!(albums?groups.size:filtered.length)&&<div className="pf-empty">{!value&&section===0?<img src="./empty.svg" alt="" className="pf-art"/>:section===1?<Heart size={38}/>:<Search size={38}/>}<h2>{value?'Inga träffar':section===1?'Inga favoriter än':section===2?'Inga album än':'Börja med en bild'}</h2><p>{value?'Prova färre detaljer eller sök på alternativ som ”hund eller katt”.':section===1?'Tryck på hjärtat på en bild för att spara den här.':section===2?'Lägg till bilder i biblioteket för att skapa album.':'Välj foton från mobilen. De sparas och analyseras på den här enheten.'}</p>{!section&&!value&&<button className="pf-add" onClick={()=>file.current?.click()}><PlusCircle size={20}/>Välj bilder</button>}
  {p.local&&offerInstall&&!section&&!value&&<button className="pf-install" onClick={()=>guide(true)}><Share size={17}/>Spara på hemskärmen</button>}</div>}
  </main>
  {install&&<SaveToHome close={()=>guide(false)}/>}
@@ -147,6 +147,7 @@ export function Gallery(p:Props){
  <button onClick={()=>p.tools('db')}><Folder/>Bibliotek och säkerhetskopior</button>
  <button onClick={()=>p.tools('simulator')}><Settings2/>Fler verktyg och administration</button>
  </>}
+ <p>Sök på flera detaljer, som ”buss med fyra personer”. Skriv ”hund eller katt” för alternativ. I bilddetaljer kan du lägga till egna beskrivningar.</p>
  <p>{p.offline?'Bilder analyseras på enheten utan API-krediter. Första gången hämtas modellen och dess körmiljö (cirka 19 MB).':p.aiError?'OpenAI svarar inte. Lokal sökning är tillgänglig.':'OpenAI är aktiverat för den här sessionen.'}</p>
  </section></div>}
  </div>

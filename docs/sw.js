@@ -1,6 +1,6 @@
 // Only the public application shell belongs here. Never cache requests for user files or API responses.
-const assets=["./","index.html","stars.svg","empty.svg","apple-touch-icon.png","icon-192.png","icon-512.png","manifest.webmanifest","assets/deviceVision.worker--pNcfoys.js","assets/index-DD8MCtJK.css","assets/index-EkLMdvnK.js","assets/localVision-Bp2IdDAf.js"];
-const version='picfinder-pages-'+"394769972d21f77b";
+const assets=["./","index.html","stars.svg","empty.svg","apple-touch-icon.png","icon-192.png","icon-512.png","manifest.webmanifest","assets/deviceVision.worker-Y0bGZjHh.js","assets/index-CDaTaAf6.css","assets/index-Dno7B_SF.js","assets/localVision-DdZVltsG.js"];
+const version='picfinder-pages-'+"7b4089b9cf7757b6";
 const urls=new Set(assets.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(version).then(store=>store.addAll(assets.map(p=>new Request(new URL(p,self.registration.scope),{cache:'reload'})))));
