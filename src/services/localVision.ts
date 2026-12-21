@@ -19,7 +19,7 @@ async function asset(url:string,hash:string){
     const data=await verified(old).catch(()=>null);
     if(data)return data;
   }
-  const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(45000)});
+  const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000)});
   const data=await verified(response);
   if(!data)throw Error('model integrity');
   await cache?.put(url,new Response(data)).catch(()=>{});

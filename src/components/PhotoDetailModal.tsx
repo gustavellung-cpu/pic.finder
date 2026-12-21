@@ -28,6 +28,7 @@ interface Props {
   theme?: 'light' | 'dark';
   onClose: () => void;
   onToggleFavorite?: (id: string) => void;
+  onSaveNotes?:(id:string,notes:string)=>void;
   onNamePerson?:(id:string,name:string)=>void;
   onDeleteAsset?: (id: string) => void;
   onRescanAsset?: (id: string) => Promise<void> | void;
@@ -43,6 +44,7 @@ export const PhotoDetailModal: React.FC<Props> = ({
   theme = 'dark',
   onClose,
   onToggleFavorite,
+  onSaveNotes,
   onNamePerson,
   onDeleteAsset,
   onRescanAsset,
@@ -231,6 +233,18 @@ export const PhotoDetailModal: React.FC<Props> = ({
               </div>
             )}
           </div>
+
+          {asset.isUserUpload && onSaveNotes && <form key={asset.localIdentifier} className="grid gap-2"
+            onSubmit={e=>{e.preventDefault();onSaveNotes(asset.localIdentifier,String(new FormData(e.currentTarget).get('notes')).trim())}}>
+            <label className="grid gap-1.5 text-sm font-medium">
+             Egna beskrivningar
+             <textarea aria-label="Egna beskrivningar" name="notes" maxLength={1200} rows={3}
+              className="w-full rounded-xl border border-current/15 bg-slate-400/10 p-3 text-base font-normal"
+              defaultValue={asset.searchNotes || ''} placeholder={'Milo på stranden\nKvällspromenad i Visby'}/>
+             <span className="text-xs font-normal opacity-80">En beskrivning per rad. Du kan söka på ord från flera rader.</span>
+            </label>
+            <button type="submit" className="justify-self-end rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white">Spara beskrivningar</button>
+          </form>}
 
           {/* Clean unboxed metadata row */}
           <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs px-1 ${

@@ -35,6 +35,7 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
     running.current=true;
     async function run(){
       let incomplete=false;
+      let waiting:ReturnType<typeof setTimeout>|undefined;
       try{
         // Some WebKit releases only support Canvas and WebGL on the main thread.
         const usePage=typeof OffscreenCanvas==='undefined'||/iPhone|iPad|iPod/.test(navigator.userAgent)||
@@ -47,6 +48,9 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
           tried.current.add(id);
           if(!latest.current.some(item=>item.localIdentifier===id&&item.imageUrl===a.imageUrl))continue;
           setProgress('Lokal AI · '+(index+1)+' av '+pending.length);
+          if(index===0)waiting=setTimeout(()=>{
+            if(generation.current===batch)setProgress('Förbereder lokal AI · första hämtningen är ca 19 MB');
+          },4500);
           const source=a.thumbnailUrl||a.imageUrl;
           let result:Response;
           if(!runner){
@@ -57,12 +61,13 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
             if(generation.current!==batch)return;
             result=await vision.analyzePhoto(source).catch(()=>({colorOnly:true,error:true}));
           }else result=await new Promise<Response>((resolve,reject)=>{
-            const timeout=setTimeout(()=>reject(new Error('timeout')),65000);
+            const timeout=setTimeout(()=>reject(new Error('timeout')),205000);
             runner.onerror=()=>{clearTimeout(timeout);reject(new Error('worker'))};
             runner.onmessage=({data})=>{clearTimeout(timeout);resolve(data)};
             runner.postMessage(source);
           });
           if(generation.current!==batch)return;
+          clearTimeout(waiting);
           const {analysis,colorOnly}=result;
           if(!analysis){incomplete=true;continue}
           if(colorOnly)incomplete=true;
@@ -74,6 +79,7 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
         incomplete=true;
         for(const a of pending)tried.current.add(a.localIdentifier);
       }finally{
+        clearTimeout(waiting);
         if(generation.current===batch){
           worker.current?.terminate();
           worker.current=null;

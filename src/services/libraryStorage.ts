@@ -472,7 +472,8 @@ export async function optimizeImageFileForLibrary(
 ): Promise<{ dataUrl: string; thumbnailUrl?: string; width?: number; height?: number }> {
   if (file.size > 0 && file.size <= 120 * 1024 && /^image\/(jpeg|png|webp)$/i.test(file.type)) {
     const dataUrl = await readFileAsDataUrl(file);
-    return { dataUrl, thumbnailUrl: dataUrl };
+    const image=await loadHtmlImageFromUrl(dataUrl);
+    return { dataUrl, thumbnailUrl: dataUrl, width:image.naturalWidth, height:image.naturalHeight };
   }
 
   try {

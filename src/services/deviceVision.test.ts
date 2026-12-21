@@ -66,3 +66,12 @@ test('colour-only fallback can retry safely, without indexing external URLs or r
   const existing={...sample,analysis:a,analysisModel:'existing'};
   assert.equal(attachDeviceAnalysis(existing,a,false),existing);
 });
+
+test('background colours come from pixels outside detections, never from the foreground',()=>{
+  const analysis=describeDevicePhoto(pixels(),[detection('car',2)]);
+  const photo=attachDeviceAnalysis(sample,analysis,false);
+  assert.deepEqual(analysis.backgroundColors,['blå']);
+  assert.equal(matches('röd bil på blå bakgrund',photo),1);
+  assert.equal(matches('röd bil mot röd bakgrund',photo),0);
+  assert.equal(matches('blå bil mot blå bakgrund',photo),0);
+});

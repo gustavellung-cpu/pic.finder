@@ -51,7 +51,7 @@ export default function LocalLibrary(){
   if(failed)announce(failed+' bilder kunde inte sparas. Kontrollera filformat och ledigt utrymme.');
  }
  async function save(a:IndexedAsset){
-  try{await upsertUserAssetsInIndexedDB([a],true);set(old=>old.map(x=>x.localIdentifier===a.localIdentifier?a:x))}
+  try{await upsertUserAssetsInIndexedDB([a],true);set(old=>old.map(x=>x.localIdentifier===a.localIdentifier?a:x));return true}
   catch{alert('Kunde inte spara ändringen.')}
  }
  function backup(){
@@ -77,9 +77,16 @@ export default function LocalLibrary(){
  <button className={button+' self-end bg-white/10'} onClick={()=>open('')}><X/>Stäng</button><img className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
  <strong className="break-all">{photo.title}</strong>
  {photo.analysis&&<p>{[photo.analysis.description,...(photo.analysis.dominantColors||[])].filter(Boolean).join(' · ')}</p>}
- <form key={id} className="grid gap-3" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void save({...photo,personOrPet:String(d.get('person')).trim(),albumCategory:String(d.get('album')).trim()}).then(()=>open(''))}}>
+ <form key={id} className="grid gap-3" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void save({...photo,searchNotes:String(d.get('notes')).trim(),personOrPet:String(d.get('person')).trim(),albumCategory:String(d.get('album')).trim()}).then(ok=>{if(ok)open('')})}}>
  <input aria-label="Person" className="bg-white/10 p-3 rounded-xl" name="person" maxLength={60} defaultValue={photo.personOrPet} placeholder="Namn, separera med komma"/>
  <input aria-label="Album" className="bg-white/10 p-3 rounded-xl" name="album" maxLength={60} defaultValue={photo.albumCategory} placeholder="Album"/>
+ <label className="grid gap-1.5 text-sm font-medium">
+   Egna beskrivningar
+   <textarea aria-label="Egna beskrivningar" name="notes" maxLength={1200} rows={3}
+    className="w-full rounded-xl border border-current/15 bg-slate-400/10 p-3 text-base font-normal"
+    defaultValue={photo.searchNotes || ''} placeholder={'Milo på stranden\nKvällspromenad i Visby'}/>
+   <span className="text-xs font-normal opacity-80">En beskrivning per rad. Du kan söka på ord från flera rader.</span>
+  </label>
  <div className="flex gap-2"><button className={button+' bg-violet-500'}>Spara</button><button type="button" aria-label="Favorit" className={button+' bg-white/10'} onClick={()=>save({...photo,isFavorite:!photo.isFavorite})}><Heart fill={photo.isFavorite?'pink':'none'}/></button>
  <button type="button" className={button+' bg-white/10 ml-auto'} aria-label="Ta bort" onClick={async()=>{if(confirm('Ta bort kopian ur PicFinder?')){try{await deleteUserAssetsFromIndexedDB([id],true)}catch{alert('Kunde inte ta bort bilden.');return}set(items.filter(a=>a!==photo));open('')}}}><Trash2/></button></div></form></div></dialog>}
  </>
