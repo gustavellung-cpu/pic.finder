@@ -10,3 +10,13 @@ test('high-confidence scene clues and matching objects add searchable detail',()
   assert.deepEqual(sceneTags([{categoryName:'orange',score:.1,index:950}],[]),[]);
   assert.deepEqual(sceneTags([],['person']),[]);
 });
+
+test('sports equipment needs matching context and does not imply a ball',()=>{
+  const clue=(categoryName:string,score=.78)=>[{categoryName,score,index:0}];
+  assert.deepEqual(sceneTags(clue('football helmet'),['person']),['hjälm']);
+  assert.deepEqual(sceneTags(clue('rugby ball'),['person','frisbee']),[]);
+  assert.ok(sceneTags(clue('racket'),['person','boll']).includes('tennisracket'));
+  assert.deepEqual(sceneTags(clue('racket'),['person']),[]);
+  assert.ok(sceneTags(clue('ski',.35),['person'],['skis']).includes('skidor'));
+  assert.deepEqual(sceneTags(clue('ski',.35),['person'],['skis','snowboard']),[]);
+});

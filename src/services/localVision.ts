@@ -84,14 +84,23 @@ export async function analyzePhoto(data:string){
     const instance=models?.objects;
     let detections:ReturnType<ObjectDetector['detect']>['detections']=[];
     let colorOnly=!instance;
+    let candidates:string[]=[];
     if(instance){
       try{
         const raw=instance.detect(canvas).detections;
-        detections=await inspectDetails(raw,canvas.width,canvas.height,({x,y,width,height})=>{
+        candidates=raw.flatMap(d=>d.categories[0]?.categoryName||[]);
+        detections=await inspectDetails(raw,canvas.width,canvas.height,({x,y,width,height,flip})=>{
           const tile=surface(width,height);
           try{
-            tile.getContext('2d')!.drawImage(canvas,x,y,width,height,0,0,width,height);
-            return instance.detect(tile).detections;
+            const context=tile.getContext('2d')!;
+            if(flip){context.translate(width,0);context.scale(-1,1)}
+            context.drawImage(canvas,x,y,width,height,0,0,width,height);
+            const hits=instance.detect(tile).detections;
+            if(!flip)return hits;
+            return hits.map(d=>{
+              const box=d.boundingBox;
+              return box?{...d,boundingBox:{...box,originX:width-box.originX-box.width}}:d;
+            });
           }finally{
             // Release scratch buffers promptly on memory-constrained phones.
             tile.width=tile.height=1;
@@ -103,7 +112,7 @@ export async function analyzePhoto(data:string){
     if(models?.scenes && !colorOnly){
       try{
         const labels=models.scenes.classify(canvas).classifications[0]?.categories||[];
-        analysis.scene=sceneTags(labels,analysis.objects.map(o=>o.name));
+        analysis.scene=sceneTags(labels,analysis.objects.map(o=>o.name),candidates);
       }catch{ /* Keep the detections and colours. */ }
     }
     return {analysis,colorOnly};

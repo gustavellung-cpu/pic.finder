@@ -1,6 +1,6 @@
 import type {Detection} from '@mediapipe/tasks-vision';
 type Box = NonNullable<Detection['boundingBox']>;
-export type Region={x:number;y:number;width:number;height:number};
+export type Region={x:number;y:number;width:number;height:number;flip?:boolean};
 type Person = Detection & {boundingBox: Box};
 function person(d:Detection): d is Person {
   return !!d.boundingBox && d.boundingBox.width>0 && d.boundingBox.height>0 && d.categories[0]?.categoryName==='person';
@@ -126,6 +126,25 @@ export async function inspectDetails(raw:Detection[],w:number,h:number,
       : (corroborated ? .40 : .63);
     if(score<threshold)continue;
     found.push(hit);
+  }
+  // A second view can recover a missing subject, never inflate an existing
+  // count. Require independent spatial agreement in the original coordinates.
+  if(yieldFrame)await yieldFrame();
+  const mirror=scan({x:0,y:0,width:w,height:h,flip:true});
+  const frames=[...raw,...mirror].filter(d=>d.boundingBox && d.categories[0]);
+  const evidence=[...frames,...proposals.map(p=>p.hit)];
+  for(const d of frames.sort((a,b)=>b.categories[0].score-a.categories[0].score)){
+    const c=d.categories[0],b=d.boundingBox;
+    if(!b || !c || c.score<.36 || b.width*b.height<w*h*.0003)continue;
+    if(found.some(hit=>hit.categories[0].categoryName===c.categoryName ||
+       hit.boundingBox && overlap(b,hit.boundingBox).iou>.60))continue;
+    const supports=(p:Detection)=>p.boundingBox && p.categories[0]?.categoryName===c.categoryName &&
+       p.categories[0].score>=(c.score>=.40 ? .28 : .34) && overlap(p.boundingBox,b).iou>=.60;
+    if(!(raw.includes(d)?mirror:raw).some(supports))continue;
+    if(evidence.some(p=>p.boundingBox &&
+       p.categories[0].categoryName!==c.categoryName && p.categories[0].score>=.34 &&
+       overlap(b,p.boundingBox).iou>=.60))continue;
+    found.push(d);
   }
   return found;
 }

@@ -3,15 +3,16 @@
  --edge:inset 0 1px 1px #fff3,inset 0 -1px 2px #a0baff19,0 8px 26px #03092133;
  --accent:#c6bbff;
  --blur:blur(26px) saturate(170%);
- font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+ font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
  -webkit-font-smoothing:antialiased;
- background:radial-gradient(ellipse 96% 415px at 100% -50px,#602faa66,transparent 76%),radial-gradient(ellipse 105% 370px at -19% 23%,#18458b80,transparent 72%),radial-gradient(ellipse 70% 250px at 70% 94%,#3422714d,transparent),#080e21;
+ background:radial-gradient(ellipse min(105vw,780px) 460px at 93% -90px,#6933c96b,transparent 81%),radial-gradient(ellipse min(95vw,740px) 525px at -18% 150px,#223f956b,transparent 82%),#080e21;
+ --beam:#9077ff24;--chip:#b7c8ff11;--glass-blue:#aecbff;
  padding-top:max(env(safe-area-inset-top),4px);
 }
 .pf-glass[data-theme=light]{
  --lens:linear-gradient(125deg,#ffffff95,#eaedff80),#ffffff6b;
  --edge:inset 0 1px #fffe,0 6px 24px #27399319;
- --accent:#5538bf;
+ --accent:#5538bf;--glass-blue:#3c57c3;--chip:#ffffff7d;--beam:#9980ff23;
  background:radial-gradient(ellipse 100% 420px at 85% 2%,#e0d9ff,transparent),#f4f6ff;
 }
 .pf-glass :is(.pf-round,.pf-filter,nav,.pf-stage button,.pf-shade section,.pf-home,.pf-viewer footer),
@@ -35,8 +36,8 @@
 }
 .pf-glass .pf-add:active:before{animation:none}
 .pf-glass .pf-head{height:74px}
-.pf-glass h1{font-size:clamp(34px,8.75vw,44px);font-weight:730;letter-spacing:-.052em}
-.pf-glass main>.pf-line p{font-size:14px;letter-spacing:0}
+.pf-glass h1{font-size:clamp(35px,9.3vw,46px);font-weight:750;letter-spacing:-.049em;line-height:1.16}
+.pf-glass main>.pf-line p{font-size:14px;letter-spacing:0;margin-top:5px;font-weight:450}
 .pf-glass .pf-actions button{min-width:45px;min-height:45px}
 .pf-glass .pf-filter{padding:0 15px}
 .pf-glass form{border-radius:29px;padding:5px 6px 5px 17px;transition:box-shadow .3s,background-color .3s}
@@ -51,9 +52,6 @@
 .pf-glass .pf-heart svg{background:#0b0c2450;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #fff3}
 .pf-glass .pf-heart[aria-pressed=true] svg{background:#fb476dc7}
 .pf-glass .pf-empty{padding:clamp(12px,4.2svh,48px) 0 8px;gap:9px}
-.pf-glass .pf-empty h2{font-size:25px;letter-spacing:-.047em}
-.pf-glass .pf-empty p{max-width:31ch;font-size:15px;line-height:1.45}
-.pf-glass .pf-empty .pf-art{width:clamp(140px,min(64vw,26svh),254px);filter:drop-shadow(0 11px 32px #6b59fa52);animation:pf-float 5s ease-in-out infinite alternate}
 .pf-glass .pf-empty .pf-add{font-size:16px;min-width:172px;min-height:50px;border-radius:30px}
 .pf-glass .pf-install{color:var(--accent);min-height:44px;font-size:14px;font-weight:560}
 .pf-glass .pf-home{margin:auto;width:min(92vw,408px);color:var(--ink);border-radius:33px;max-height:88dvh;overscroll-behavior:contain}
@@ -88,22 +86,94 @@
  .pf-glass nav span{height:25px}
  .pf-glass nav [aria-current] svg{stroke-width:2.4}
  .pf-glass .pf-shade section{border-radius:34px;margin:0 auto max(10px,env(safe-area-inset-bottom));width:min(96vw,450px);max-height:84dvh;padding:14px 21px 23px}
- .pf-glass .pf-grid:empty{margin:0;display:none}
+ .pf-glass .pf-grid:empty{margin:0}
  .pf-glass .pf-grid.pf-mosaic article:first-child{grid-row:span 1}
  .pf-glass .pf-grid{gap:8px}
  .pf-glass:has(form input:focus) nav{visibility:hidden}
  .pf-glass .pf-head,.pf-glass main{min-width:0}
  .pf-glass .pf-head .pf-actions{gap:9px}
 }
-@media(max-height:740px) and (max-width:850px){
- .pf-glass .pf-head{height:60px}
- .pf-glass .pf-empty{padding:6px 0;gap:5px}
- .pf-glass .pf-empty .pf-art{width:min(43vw,18svh)}
- .pf-glass .pf-empty .pf-add{margin-top:6px}
+
+.pf-glass .pf-head .pf-add,.pf-glass .pf-ideas button{
+ background:var(--chip);box-shadow:inset 0 1px 1px #ffffff21;border:1px solid var(--line);color:var(--ink)
+}
+.pf-glass .pf-head .pf-add{background:var(--lens);box-shadow:var(--edge)}
+.pf-glass .pf-glass-search{color:var(--dim);flex-shrink:0}
+.pf-glass form{border-radius:25px;padding:4px 5px 4px 16px;gap:10px}
+.pf-glass form input{letter-spacing:-.012em;text-overflow:ellipsis}
+.pf-glass .pf-single{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;max-width:540px}
+.pf-glass .pf-single .pf-photo{display:block;height:auto}
+.pf-glass .pf-single img{display:block;height:auto;max-height:54svh;object-fit:contain}
+.pf-glass .pf-single article{content-visibility:visible}
+.pf-glass .pf-single .pf-photo:hover img{transform:none}
+.pf-glass form .pf-send{background:linear-gradient(130deg,#6c8fff55,#7447c54d);box-shadow:inset 0 1px 1px #ffffff59,inset 0 -3px 9px #5443d433;border-radius:20px}
+.pf-glass form .pf-send img{filter:drop-shadow(0 1px 5px #8360ff99)}
+.pf-glass form:focus-within .pf-send,.pf-glass form[data-working=true] .pf-send{background:linear-gradient(145deg,#6049c2,#443bcf)}
+.pf-glass form[data-working=true] .pf-send svg{animation:pf-shimmer 1.15s ease-in-out infinite alternate}
+.pf-glass .pf-line .pf-filter{padding:0 13px;gap:7px;font-size:14px;min-height:44px}
+.pf-glass .pf-ideas{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;margin:10px -2px -10px;padding:2px;scroll-snap-type:x proximity}
+.pf-glass .pf-ideas::-webkit-scrollbar{display:none}
+.pf-glass .pf-ideas button{flex:none;padding:0 13px;min-height:44px;border-radius:24px;scroll-snap-align:start;font-size:14px;font-weight:500;gap:7px}
+.pf-glass .pf-ideas svg{color:var(--glass-blue)}
+.pf-glass .pf-ideas button:active{background:var(--active)}
+.pf-glass .pf-grid:empty{display:none}
+.pf-glass .pf-grid:not(.pf-small) article{border-radius:18px}
+.pf-glass .pf-albums img{border-radius:20px}
+.pf-glass .pf-shade section>button:not(.pf-round):not(.pf-add){padding:15px 4px;font-size:16px;font-weight:480}
+.pf-glass .pf-shade section>button[aria-pressed=true] svg:last-child{margin-left:auto}
+.pf-glass .pf-shade section h2{letter-spacing:-.04em}
+.pf-glass .pf-shade section>button.pf-add{border-radius:22px}
+.pf-glass .pf-empty{gap:10px}
+.pf-glass .pf-empty h2{font-size:clamp(24px,6.8vw,30px);line-height:1.17;letter-spacing:-.043em;font-weight:720}
+.pf-glass .pf-empty p{max-width:34ch;line-height:1.46;font-size:15px;font-weight:420;letter-spacing:-.008em;text-wrap:balance}
+.pf-glass .pf-empty .pf-add{width:min(88%,308px);min-height:54px;margin-top:13px;font-size:17px;font-weight:620;letter-spacing:-.02em;
+ background:linear-gradient(110deg,#345fec,#6545dc 55%,#7d38cc);box-shadow:inset 0 1px 1px #ffffffaa,inset 0 -1px 1px #ffffff4d,0 8px 26px #493bdd42}
+.pf-glass .pf-install{color:var(--glass-blue);font-weight:530;font-size:14px}
+.pf-deck{position:relative;width:min(81vw,35svh,332px);aspect-ratio:1.52;margin:0 auto 9px;isolation:isolate;pointer-events:none}
+.pf-deck:before{content:"";position:absolute;inset:-28% -13%;background:radial-gradient(closest-side,#9468ff4a,var(--beam) 57%,transparent)}
+.pf-card{position:absolute;width:49%;left:25.5%;top:9%;overflow:hidden;border-radius:17%;aspect-ratio:160/184;transform:translate(var(--spread,0),8%) rotate(var(--angle,0deg)) scale(.87);
+ box-shadow:0 13px 25px #070d2740,0 0 0 1px #ffffff4d;animation:pf-deal .69s cubic-bezier(.16,.88,.25,1.08) both}
+.pf-card svg{display:block;width:100%;height:100%}
+.pf-card:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px #ffffff61,inset 0 1px 2px 1px #fff9,inset 0 -2px 8px #fff3}
+.pf-aurora{--spread:-46%;--angle:-15deg}
+.pf-bloom{--spread:46%;--angle:15deg}
+.pf-dusk{transform:translateY(-5%);box-shadow:0 10px 24px #08082870,0 0 0 1px #fffd}
+.pf-dusk:after{background:linear-gradient(110deg,transparent 25%,#fff3 45%,transparent 60%);background-size:275% 100%;animation:pf-glint 6s ease infinite}
+.pf-deck span{position:absolute;bottom:2%;right:17%;display:grid;place-items:center;width:18%;aspect-ratio:1;border-radius:50%;border:1px solid #fff7;
+ background:linear-gradient(130deg,#fff3,#8c92ff44),#22265888;box-shadow:var(--edge);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.pf-deck img{width:63%}
+@keyframes pf-deal{from{transform:translate(0,8%) scale(.78);opacity:.2}}
+@keyframes pf-glint{0%,40%{background-position:100%}75%,100%{background-position:0}}
+@keyframes pf-shimmer{to{transform:scale(.8) rotate(12deg)}}
+@media(max-width:850px){
+ .pf-glass .pf-head{height:68px}
+ .pf-glass main{padding-top:10px}
+ .pf-glass nav{padding:5px;bottom:max(12px,env(safe-area-inset-bottom))}
+ .pf-glass nav button{height:55px;gap:2px}
+ .pf-glass nav button[aria-current]{color:var(--glass-blue)}
+ .pf-glass .pf-ideas{margin-right:calc(-1 * max(4vw,env(safe-area-inset-right)));padding-right:16px}
+ .pf-glass .pf-grid{gap:7px}
+ .pf-glass .pf-empty{padding-top:clamp(16px,4svh,48px)}
+ .pf-glass[data-welcome=true] .pf-line .pf-filter{display:none}
+ .pf-glass[data-welcome=true] .pf-empty{padding-top:clamp(16px,4.6svh,54px)}
+}
+@media(max-height:760px) and (max-width:850px){
+ .pf-glass .pf-head{height:57px}
+ .pf-glass main{padding-top:3px}
+ .pf-glass .pf-empty{gap:6px}
+ .pf-glass[data-welcome=true] .pf-empty{padding-top:12px}
+ .pf-deck{width:min(68vw,29svh);margin-bottom:4px}
+ .pf-glass .pf-empty .pf-add{margin-top:5px;min-height:48px}
  .pf-glass .pf-empty p{font-size:14px}
 }
+@media(max-height:630px) and (max-width:850px){
+ .pf-glass .pf-head{height:52px}
+ .pf-glass main>.pf-line h1{font-size:29px}
+ .pf-glass .pf-empty h2{font-size:22px}
+ .pf-glass form{margin-top:9px}
+ .pf-deck{width:23svh}
+}
 @media(prefers-reduced-transparency:reduce){.pf-glass{--lens:var(--surface);--blur:none}}
-@keyframes pf-float{from{transform:translateY(3px) rotate(-1deg)}to{transform:translateY(-5px) rotate(1deg)}}
 @keyframes pf-refract{to{transform:translateX(115%)}}
 @keyframes pf-sheet{from{opacity:0;transform:translateY(36px) scale(.96)}}
 @media(prefers-reduced-motion:reduce){.pf-glass *,.pf-glass *:before,.pf-glass *:after{animation:none!important;transition:none!important}}

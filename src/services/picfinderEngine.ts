@@ -318,7 +318,7 @@ const filler = new Set((
   'hitta visa visas söker sök bilder bilderna bild bilden foton fotona fotografi fotografier foto fotot ' +
   'alla mina min mitt mig där finns det den de som med och av från på till är en ett i vid om när visar ' +
   'kan du jag vill se ni ser syns synlig synliga bara endast exakt precis ' +
-  'föreställer innehåller tillsammans mot även både hittar varav här också att få fram ' +
+  'föreställer innehåller tillsammans mot även både hittar varav här också att få fram samt ' +
   'the a an of photos with and show me pictures picture photo find in on at is are there where visible only exactly my'
 ).split(' '));
 const months = 'januari februari mars april maj juni juli augusti september oktober november december'.split(' ');
@@ -495,7 +495,19 @@ function alternatives(query:string){
   return parts.filter(Boolean);
 }
 function descriptionTokens(text:string){
+  // Remove conversational scaffolding only in its phrase context. Preserve
+  // subjects, actions, quantities, explicit relations and exact quotations.
   const spoken=(' '+text+' ')
+    .replace(/^ (?:jag (?:skulle vilja|vill gärna) (?:se|hitta|ha)|(?:jag |vi )?letar efter|(?:kan du |skulle du kunna )?(?:plocka fram|ta fram|leta upp|leta fram|visa mig|hitta åt mig)) /u,' ')
+    .replace(/ (?:på|i) (?:(?:en|ett) (?:och samma |enda )?|samma )?(?:bild|foto|fotografi)(?= )/gu,' ')
+    .replace(/ (?:finns|syns|är) (?:med )?(?:ihop|tillsammans)(?= )/gu,' ')
+    .replace(/ (?:bilder|foton|fotografier) (?:som |där man )?(?:har|innehåller|kan se) /gu,' ')
+    .replace(/ (?:såväl|så väl) (.+?) som /gu,' $1 och ')
+    .replace(/ några (?=personer |människor )/gu,' minst 2 ')
+    .replace(/ någon (?=person |människa )/gu,' ')
+    .replace(/ (?:till viss del|till en del|delvis avskurna|delvis avskuren)(?= )/gu,' delvis')
+    .replace(/ (?:och )?(?:av vilka|av dessa|av dem) /gu,' varav ')
+    .replace(/ (?:varav|därav) (en|ett|\d+|\p{L}+) (?:av dem |av dessa )?(?:bara |enbart |endast )?(?:syns|är synliga|är synlig) (?:bara |endast )?delvis(?= )/gu,' varav $1 delvis')
     .replace(/ (?:varav|därav) (?:en|ett) /gu,' varav 1 ')
     .replace(/ (?:endast |bara )?(?:en del av|delar av) (?:en |några )?(personer|person|människor|människa)(?= )/gu,' delvis $1')
     .replace(/ (?:längst |precis )?(?:ute )?(?:vid|i) (?:den |bildens )?(?:bildkanten|kanten|kant)(?= )/gu,' bildkant')
