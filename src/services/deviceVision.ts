@@ -3,8 +3,8 @@ import type {ImageAnalysis, IndexedAsset} from './picfinderEngine';
 
 import {categories} from './photoVocabulary';
 import {nearBoundary} from './people';
-const OLD_DEVICE_MODEL = 'EfficientDet-Lite0 · lokal';
-export const DEVICE_MODEL = 'EfficientDet-Lite0 · lokal v2';
+const legacyModels = new Set(['EfficientDet-Lite0 · lokal','EfficientDet-Lite0 · lokal v2']);
+export const DEVICE_MODEL = 'EfficientDet-Lite0 · lokal v3';
 export const COLOR_MODEL = 'Lokal färganalys';
 const extraTags:Record<string,string[]> = {
   person:['människa','folk'], dog:['djur','husdjur','vovve'], cat:['djur','husdjur','kisse'],
@@ -19,7 +19,7 @@ function color(r:number,g:number,b:number) {
   if(delta<Math.max(14,high*0.14))return high>214?'vit':high<72?'svart':'grå';
   const h=((high===r?(g-b)/delta:high===g?2+(b-r)/delta:4+(r-g)/delta)*60+360)%360;
   if(h<15||h>=345)return high>190&&low>105?'rosa':'röd';
-  if(h<45)return high<161?'brun':low>139?'beige':'orange';
+  if(h<41)return high<161?'brun':low>139?'beige':'orange';
   if(h<69)return 'gul';
   if(h<168)return 'grön';
   if(h<192)return 'turkos';
@@ -55,7 +55,7 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
   const mask=new Uint8Array(width*height);
   const items=detections.flatMap(d=>{
     const c=d.categories[0], b=d.boundingBox;
-    if(!b||!c||c.score<0.44||!Object.hasOwn(categories,c.categoryName))return [];
+    if(!b||!c||c.score<0.33||!Object.hasOwn(categories,c.categoryName))return [];
     const key=c.categoryName,name=categories[key];
     const x0=Math.max(0,Math.floor(b.originX)),x1=Math.min(width,Math.ceil(b.originX+b.width));
     for(let row=Math.max(0,Math.floor(b.originY));row<Math.min(height,b.originY+b.height);row++){
@@ -80,6 +80,11 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
   }
   const names=[...new Set(items.map(item=>item.name))];
   const partial=items.filter(o=>o.name==='person' && o.attributes.includes('delvis')).length;
+  if(items.filter(o=>o.name==='person').length===1 && items.some(o=>o.name==='person' &&
+    o.locationInFrame==='mitten' && o.area>width*height*.24)){
+    tags.add('porträtt');
+    if(dominantColors.length && dominantColors.every(c=>['grå','svart','vit'].includes(c)))tags.add('svartvit');
+  }
   const description=names.map(name=>{
     const count=items.filter(o=>o.name===name).length;
     if(name==='person')return count===1?'1 person':count+' personer';
@@ -94,12 +99,12 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
 }
 
 export function needsDeviceIndex(a:IndexedAsset) {
-  return !!a.isUserUpload && (!a.analysis || a.analysisModel===COLOR_MODEL || a.analysisModel===OLD_DEVICE_MODEL) &&
+  return !!a.isUserUpload && (!a.analysis || a.analysisModel===COLOR_MODEL || legacyModels.has(a.analysisModel||'')) &&
     /^data:image\/(?:jpeg|png|webp|avif|gif);base64,/i.test(a.thumbnailUrl || a.imageUrl);
 }
 
 export function attachDeviceAnalysis(a:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean):IndexedAsset {
-  if(!needsDeviceIndex(a) || (colorOnly&&a.analysisModel===OLD_DEVICE_MODEL))return a;
+  if(!needsDeviceIndex(a) || (colorOnly&&legacyModels.has(a.analysisModel||'')))return a;
   return {...a, analysis, analysisModel:colorOnly?COLOR_MODEL:DEVICE_MODEL,
     indexedAt:new Date().toISOString(), status:'indexed',lastError:undefined};
 }

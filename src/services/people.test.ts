@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {Detection} from '@mediapipe/tasks-vision';
-import {confirmPeople} from './people';
+import {confirmPeople,inspectDetails} from './people';
 import {smartAlbums,duplicateSets} from './smartAlbums';
 import {attachDeviceAnalysis,describeDevicePhoto,needsDeviceIndex} from './deviceVision';
 import {computeLexicalScores,type IndexedAsset} from './picfinderEngine';
@@ -73,4 +73,36 @@ test('manual names group without case sensitivity and only exact file duplicates
   assert.equal(groups.get('Personer vid bildkanten')?.length,2);
   assert.deepEqual(duplicateSets([a,b,{...a,localIdentifier:'z',isUserUpload:false}]),[[b,a]]);
   assert.equal(duplicateSets([a,{...b,duplicateGroup:'heuristic'}]).length,0);
+});
+
+test('detail scans recover a missed person without counting the same person twice',async()=>{
+  let passes=0;
+  const found=await inspectDetails([],200,200,r=>{
+    passes++;
+    // Two views see the same person near the centre, one more at the real left edge.
+    if(r.y!==0)return [];
+    return [person(89-r.x,21,.58,38,47),...(r.x===0?[person(0,14,.62,20,49)]:[])];
+  });
+  assert.equal(passes,4);
+  assert.equal(found.length,2);
+  const a=describeDevicePhoto({...img,width:200,height:200,data:new Uint8ClampedArray(160000)},found);
+  assert.equal(a.objects.filter(o=>o.attributes?.includes('delvis')).length,1);
+});
+test('a seam, weak proposal or zoomed copy is not a new person',async()=>{
+  const main=person(32,34,.81,32,55);
+  const found=await inspectDetails([main],200,200,r=>r.x||r.y?[]:[
+    person(112,12,.87,10,35),person(88,10,.34,16,19),person(36,31,.81,34,52)]);
+  assert.deepEqual(found,[main]);
+});
+test('the v2 index is refreshed only once and survives model failure',()=>{
+  const old={...sample,analysis:describeDevicePhoto(img,strong),analysisModel:'EfficientDet-Lite0 · lokal v2',searchNotes:'På resa'};
+  assert.equal(needsDeviceIndex(old),true);
+  assert.equal(attachDeviceAnalysis(old,describeDevicePhoto(img,[]),true),old);
+  const next=attachDeviceAnalysis(old,old.analysis,false);
+  assert.equal(next.searchNotes,'På resa');
+  assert.equal(needsDeviceIndex(next),false);
+});
+
+test('optional crops failing cannot erase the full-frame detections',async()=>{
+  assert.deepEqual(await inspectDetails(strong,200,200,()=>{throw Error('canvas unavailable')}),strong);
 });

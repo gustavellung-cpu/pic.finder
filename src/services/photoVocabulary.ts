@@ -21,10 +21,12 @@ export const categories:Record<string,string> = {
 // so a query for a pet can match a cat, while a dog never matches an unknown pet.
 const groups:Record<string,string>={
   person:'personen personer personerna människa människan människor människorna folk pers people persons human humans',
+  apelsin:'apelsiner apelsinen apelsinerna oranges', berg:'berget bergen fjällen fjäll mountain mountains',
+  dalgång:'dalgången dalgångar valley', porträtt:'porträttet portrait',
   hund:'hundar hunden hundarna vovve vovven vovvar vovvarna jycke jycken jyckar jyckarna hundis dog dogs',
   katt:'katten katter katterna kisse kissen kissar kissarna kattis missekatten cat cats',
   bil:'bilen bilar bilarna personbil personbilen personbilar personbilarna cars',
-  buss:'bussen bussar bussarna buses', cykel:'cykeln cyklar cyklarna bicycles bike bikes',
+  buss:'bussen bussar bussarna buses', cykel:'cykeln cyklar cyklarna bicycles bike bikes elcykel elcyklar elcykeln trampcykel trampcyklar',
   motorcykel:'motorcykeln motorcyklar motorcyklarna mc motorbike',
   flygplan:'flygplanet flygplanen flygmaskin plane planes',
   tåg:'tåget tågen trains', båt:'båten båtar båtarna boats',
@@ -48,7 +50,8 @@ const groups:Record<string,string>={
 };
 export const equivalents=new Map<string,string>();
 for(const [en,sv] of Object.entries(categories)){
-  if(!en.includes(' '))equivalents.set(en,sv);
+  // The detector's "orange" class is a fruit, but "orange" in our Swedish index is a colour.
+  if(en!=='orange' && !en.includes(' '))equivalents.set(en,sv);
 }
 for(const [key,forms] of Object.entries(groups)){
   for(const form of forms.split(' '))equivalents.set(form,key);

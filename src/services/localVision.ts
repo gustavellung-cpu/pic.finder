@@ -1,10 +1,12 @@
-import { ObjectDetector } from '@mediapipe/tasks-vision';
-import {confirmPeople} from './people';
+import { ImageClassifier, ObjectDetector } from '@mediapipe/tasks-vision';
+import {sceneTags} from './sceneTags';
+import {inspectDetails} from './people';
 import { describeDevicePhoto } from './deviceVision';
 
 const mainThread=typeof document!=='undefined';
 const runtime='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm/vision_wasm_'+(mainThread?'':'module_')+'internal';
 const model='https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite';
+const sceneModel='https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/int8/1/efficientnet_lite0.tflite';
 const cacheName='picfinder-vision-v1';
 async function asset(url:string,hash:string){
   const cache=await self.caches?.open(cacheName).catch(()=>undefined);
@@ -27,26 +29,38 @@ async function asset(url:string,hash:string){
 }
 
 async function startDetector(){
-  const [script,wasm,weights]=await Promise.all([
+  const [script,wasm,weights,sceneWeights]=await Promise.all([
     asset(runtime+'.js',mainThread?'Z7StZ5RJcSs3EfKXmlgPiTmA4F5szsdMiRSQlDh+2LQ=':'NZojzNOfL0GEvFk41XiMhZ7/fwdgw23Cm1+sw1IiEMg='),
     asset(runtime+'.wasm',mainThread?'GaUhI/EwEbwQZVbVxA9d7aki4BIg67msypsscpK9ASI=':'lVEWnPi6YzrvJs5wnsT8kIRUCxGXBkQPZs6PlnQYzxo='),
-    asset(model,'ByC/JHvXbmWU6ij6nG98UkK+d0gYmX277/xNpGDHI7s=')
+    asset(model,'ByC/JHvXbmWU6ij6nG98UkK+d0gYmX277/xNpGDHI7s='),
+    asset(sceneModel,'vC/+GcERjeDAwqkIiZLaVYlyJlbg+6gUIThTAKSjSxY=').catch(()=>null)
   ]);
   const wasmLoaderPath=URL.createObjectURL(new Blob([script],{type:'text/javascript'}));
   const wasmBinaryPath=URL.createObjectURL(new Blob([wasm],{type:'application/wasm'}));
   try{
-    return await ObjectDetector.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
+    const objects=await ObjectDetector.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
       ...(mainThread?{canvas:document.createElement('canvas')}:{}),
       baseOptions:{modelAssetBuffer:new Uint8Array(weights),delegate:'CPU'},
-      runningMode:'IMAGE', scoreThreshold:0.24, maxResults:40
+      runningMode:'IMAGE', scoreThreshold:0.20, maxResults:40
     });
+    let scenes:ImageClassifier|null=null;
+    if(sceneWeights){
+      try{
+        scenes=await ImageClassifier.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
+          ...(mainThread?{canvas:document.createElement('canvas')}:{}),
+          baseOptions:{modelAssetBuffer:new Uint8Array(sceneWeights),delegate:'CPU'},
+          runningMode:'IMAGE',maxResults:4
+        });
+      }catch{ /* Low-memory devices can still search detected objects. */ }
+    }
+    return {objects,scenes};
   }finally{
     URL.revokeObjectURL(wasmLoaderPath);
     URL.revokeObjectURL(wasmBinaryPath);
   }
 }
 
-let detector:Promise<ObjectDetector|null>|undefined;
+let detector:Promise<Awaited<ReturnType<typeof startDetector>>|null>|undefined;
 let lastFailure=0;
 // A temporary network error shouldn't download the model again for every image.
 export function retryDetector(){if(lastFailure){detector=undefined;lastFailure=0}}
@@ -66,18 +80,31 @@ export async function analyzePhoto(data:string){
     const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
     if(lastFailure&&Date.now()-lastFailure>60000)retryDetector();
     detector??=startDetector().catch(()=>{lastFailure=Date.now();return null});
-    const instance=await detector;
+    const models=await detector;
+    const instance=models?.objects;
     let detections:ReturnType<ObjectDetector['detect']>['detections']=[];
     let colorOnly=!instance;
     if(instance){
       try{
         const raw=instance.detect(canvas).detections;
-        detections=confirmPeople(raw,canvas.width,canvas.height,({x,y,width,height})=>{
+        detections=await inspectDetails(raw,canvas.width,canvas.height,({x,y,width,height})=>{
           const tile=surface(width,height);
-          tile.getContext('2d')!.drawImage(canvas,x,y,width,height,0,0,width,height);
-          return instance.detect(tile).detections;
-        });
+          try{
+            tile.getContext('2d')!.drawImage(canvas,x,y,width,height,0,0,width,height);
+            return instance.detect(tile).detections;
+          }finally{
+            // Release scratch buffers promptly on memory-constrained phones.
+            tile.width=tile.height=1;
+          }
+        },mainThread?()=>new Promise<void>(resolve=>setTimeout(resolve,0)):undefined);
       }catch{colorOnly=true;lastFailure=Date.now()}
     }
-    return {analysis:describeDevicePhoto(pixels,detections),colorOnly};
+    const analysis=describeDevicePhoto(pixels,detections);
+    if(models?.scenes && !colorOnly){
+      try{
+        const labels=models.scenes.classify(canvas).classifications[0]?.categories||[];
+        analysis.scene=sceneTags(labels,analysis.objects.map(o=>o.name));
+      }catch{ /* Keep the detections and colours. */ }
+    }
+    return {analysis,colorOnly};
 }

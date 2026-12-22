@@ -70,3 +70,28 @@ test('a saved user description can correct a subjective colour estimate',()=>{
   check(['svart katt på bryggan','svarta katter'],['cat'],[marked]);
   check(['vit katt','hund på bryggan'],[],[marked]);
 });
+
+test('orange is a Swedish colour and fruit searches need evidence of the fruit',()=>{
+  const painted=pic('orange-car',[item('bil','orange')]);
+  const fruit=pic('fruit',[item('apelsin','gul')]);
+  check(['orange bil','orange'],['orange-car'],[painted,fruit]);
+  check(['apelsin','apelsiner'],['fruit'],[painted,fruit]);
+  check(['apelsin och bil'],[],[painted,fruit]);
+});
+test('bicycles and motorcycles are distinct in positives, plurals and exclusions',()=>{
+  const vehicles=[pic('mc',[item('motorcykel','svart')]),pic('bike',[item('cykel','svart')])];
+  check(['cykel','cyklar','cykeln','bike','bicycle','cykel utan motorcykel'],['bike'],vehicles);
+  check(['motorcyklar','motorcykel utan cykel'],['mc'],vehicles);
+});
+test('manual count corrections are limited to unqualified counts of the same subject',()=>{
+  const meeting=pic('meeting',[item('person','blå','vänster',2,true)],{searchNotes:'Fyra personer runt ett bord'});
+  check(['fyra personer','4 människor','minst tre personer','två delvis synliga personer'],['meeting'],[meeting]);
+  check(['två personer','fyra delvis synliga personer','fyra personer till vänster','fyra blå personer'],[],[meeting]);
+  for(const note of ['fyra hundar','minst fyra personer','fyra delvis synliga personer','fyra personer\ntre personer']){
+    check(['fyra personer'],[],[{...meeting,searchNotes:note}]);
+  }
+});
+test('counts and location references survive different descriptions of the original edge',()=>{
+  check(['delar av personer vid bildkanten','fyra personer varav två vid bildens kant'],['bus']);
+  check(['fyra personer varav en syns delvis'],[]);
+});
