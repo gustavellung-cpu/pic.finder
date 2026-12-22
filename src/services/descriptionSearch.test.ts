@@ -95,3 +95,23 @@ test('counts and location references survive different descriptions of the origi
   check(['delar av personer vid bildkanten','fyra personer varav två vid bildens kant'],['bus']);
   check(['fyra personer varav en syns delvis'],[]);
 });
+
+test('conversational introductions keep subjects, exclusions, colours and partial counts',()=>{
+  check(['Jag letar efter foton där både buss och människor finns med på samma bild',
+    'Kan du plocka fram bilder som har en blå buss samt personer',
+    'Jag skulle vilja se fotografier med såväl en buss som folk',
+    'Ta fram bilder där fyra personer och bussen syns ihop',
+    'Buss med fyra personer av vilka två bara syns till viss del',
+    'Fyra personer varav två av dem syns bara delvis'],['bus']);
+  check(['Buss med fyra personer av vilka tre bara syns till viss del',
+    'Leta fram bilder som har en röd buss och personer',
+    'Jag letar efter bilder med buss samt katt på samma bild',
+    'Plocka fram foton med en buss utan människor'],[]);
+});
+test('inflected secondary objects must be present in the same picture',()=>{
+  const office=pic('office',[item('bord','vit'),item('stol','grön'),item('mobiltelefon','svart')]);
+  const hall=pic('hall',[item('stol','grön'),item('boll','vit')]);
+  check(['Stolarna och bordet','stol samt mobilen','bord och mobiltelefoner'],['office'],[office,hall]);
+  check(['stolen och bollen'],['hall'],[office,hall]);
+  check(['stolen och bollen samt bordet','stolar utan telefoner och bord'],[],[office,hall]);
+});

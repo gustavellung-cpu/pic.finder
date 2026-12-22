@@ -3,8 +3,8 @@ import type {ImageAnalysis, IndexedAsset} from './picfinderEngine';
 
 import {categories} from './photoVocabulary';
 import {nearBoundary} from './people';
-const legacyModels = new Set(['EfficientDet-Lite0 · lokal','EfficientDet-Lite0 · lokal v2']);
-export const DEVICE_MODEL = 'EfficientDet-Lite0 · lokal v3';
+const legacyModels = new Set(['EfficientDet-Lite0 · lokal','EfficientDet-Lite0 · lokal v2','EfficientDet-Lite0 · lokal v3']);
+export const DEVICE_MODEL = 'EfficientDet-Lite0 · lokal v4';
 export const COLOR_MODEL = 'Lokal färganalys';
 const extraTags:Record<string,string[]> = {
   person:['människa','folk'], dog:['djur','husdjur','vovve'], cat:['djur','husdjur','kisse'],

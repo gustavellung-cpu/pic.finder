@@ -83,7 +83,7 @@ test('detail scans recover a missed person without counting the same person twic
     if(r.y!==0)return [];
     return [person(89-r.x,21,.58,38,47),...(r.x===0?[person(0,14,.62,20,49)]:[])];
   });
-  assert.equal(passes,4);
+  assert.equal(passes,5);
   assert.equal(found.length,2);
   const a=describeDevicePhoto({...img,width:200,height:200,data:new Uint8ClampedArray(160000)},found);
   assert.equal(a.objects.filter(o=>o.attributes?.includes('delvis')).length,1);
@@ -94,8 +94,8 @@ test('a seam, weak proposal or zoomed copy is not a new person',async()=>{
     person(112,12,.87,10,35),person(88,10,.34,16,19),person(36,31,.81,34,52)]);
   assert.deepEqual(found,[main]);
 });
-test('the v2 index is refreshed only once and survives model failure',()=>{
-  const old={...sample,analysis:describeDevicePhoto(img,strong),analysisModel:'EfficientDet-Lite0 · lokal v2',searchNotes:'På resa'};
+test('the v3 index is refreshed only once and survives model failure',()=>{
+  const old={...sample,analysis:describeDevicePhoto(img,strong),analysisModel:'EfficientDet-Lite0 · lokal v3',searchNotes:'På resa'};
   assert.equal(needsDeviceIndex(old),true);
   assert.equal(attachDeviceAnalysis(old,describeDevicePhoto(img,[]),true),old);
   const next=attachDeviceAnalysis(old,old.analysis,false);
@@ -105,4 +105,21 @@ test('the v2 index is refreshed only once and survives model failure',()=>{
 
 test('optional crops failing cannot erase the full-frame detections',async()=>{
   assert.deepEqual(await inspectDetails(strong,200,200,()=>{throw Error('canvas unavailable')}),strong);
+});
+
+test('mirrored evidence needs a matching label and position and cannot double a headcount',async()=>{
+  const marked=(x:number,score:number,name='chair')=>{
+    const d=person(x,20,score);
+    d.categories[0].categoryName=name;
+    return d;
+  };
+  const seat=marked(50,.41);
+  const review=(other:Detection[],start:Detection[]=[seat])=>inspectDetails(start,200,200,r=>r.flip?other:[]);
+  assert.deepEqual(await review([marked(51,.33)]),[seat]);
+  assert.deepEqual(await review([marked(102,.42)]),[]);
+  assert.deepEqual(await review([marked(50,.27)]),[]);
+  assert.deepEqual(await review([marked(51,.42,'bench')]),[]);
+  assert.deepEqual(await review([marked(51,.38)],[seat,marked(50,.37,'bench')]),[]);
+  const p=person(32,18,.74);
+  assert.deepEqual(await review([person(92,20,.42)],[p,person(93,20,.37)]),[p]);
 });
