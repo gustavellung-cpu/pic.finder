@@ -49,7 +49,7 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
           if(!latest.current.some(item=>item.localIdentifier===id&&item.imageUrl===a.imageUrl))continue;
           setProgress('Lokal AI · '+(index+1)+' av '+pending.length);
           if(index===0)waiting=setTimeout(()=>{
-            if(generation.current===batch)setProgress('Förbereder lokal AI · första hämtningen är ca 19 MB');
+            if(generation.current===batch)setProgress('Förbereder lokal AI · första hämtningen är ca 25 MB');
           },4500);
           const source=a.thumbnailUrl||a.imageUrl;
           let result:Response;

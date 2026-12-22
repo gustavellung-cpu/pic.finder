@@ -148,7 +148,7 @@ export function Gallery(p:Props){
  <button onClick={()=>p.tools('simulator')}><Settings2/>Fler verktyg och administration</button>
  </>}
  <p>Sök på flera detaljer, som ”buss med fyra personer”. Skriv ”hund eller katt” för alternativ. I bilddetaljer kan du lägga till egna beskrivningar.</p>
- <p>{p.offline?'Bilder analyseras på enheten utan API-krediter. Första gången hämtas modellen och dess körmiljö (cirka 19 MB).':p.aiError?'OpenAI svarar inte. Lokal sökning är tillgänglig.':'OpenAI är aktiverat för den här sessionen.'}</p>
+ <p>{p.offline?'Bilder analyseras på enheten utan API-krediter. Första gången hämtas modellerna och deras körmiljö (cirka 25 MB).':p.aiError?'OpenAI svarar inte. Lokal sökning är tillgänglig.':'OpenAI är aktiverat för den här sessionen.'}</p>
  </section></div>}
  </div>
 }

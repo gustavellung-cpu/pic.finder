@@ -63,3 +63,69 @@ export function confirmPeople(raw:Detection[],w:number,h:number,inspect:(r:Regio
   }
   return confident;
 }
+
+// Map a detection back to the original frame. Any side touching an artificial
+// edge of a crop may be an isolated body part, not a separate subject.
+function fromCrop(d:Detection, tile:Region, w:number, h:number){
+  const b=d.boundingBox;
+  if(!b || !d.categories[0] || b.width<=0 || b.height<=0)return;
+  const marginX=tile.width*.024, marginY=tile.height*.024;
+  if((tile.x>0 && b.originX<=marginX) ||
+     (tile.y>0 && b.originY<=marginY) ||
+     (tile.x+tile.width<w && b.originX+b.width>=tile.width-marginX) ||
+     (tile.y+tile.height<h && b.originY+b.height>=tile.height-marginY))return;
+  return {...d,boundingBox:{...b,originX:tile.x+b.originX,originY:tile.y+b.originY}};
+}
+
+function adjacentCopies(a:Box,b:Box){
+  const {iou,inside}=overlap(a,b);
+  if(iou>.42 || inside>.76)return true;
+  const dx=Math.abs(a.originX+a.width/2-b.originX-b.width/2);
+  const dy=Math.abs(a.originY+a.height/2-b.originY-b.height/2);
+  return iou>.27 && dx<Math.min(a.width,b.width)*.32 && dy<Math.min(a.height,b.height)*.32;
+}
+
+// Four overlapping views share a single detector. Bound both the extra work and
+// the size of the candidate list independently of the size of the original file.
+export async function inspectDetails(raw:Detection[],w:number,h:number,
+  inspect:(region:Region)=>Detection[],yieldFrame?:()=>Promise<void>){
+  // A memory limit on a crop must not discard the original detections.
+  const scan=(tile:Region)=>{
+    try{return inspect(tile)}
+    catch{return []}
+  };
+  const initial=confirmPeople(raw,w,h,scan);
+  if(Math.min(w,h)<96)return initial;
+  const width=Math.ceil(w*.62), height=Math.ceil(h*.62);
+  const proposals:{hit:Detection & {boundingBox:Box},view:number}[]=[];
+  let view=0;
+  for(const y of [0,h-height])for(const x of [0,w-width]){
+    if(yieldFrame)await yieldFrame();
+    const tile={x,y,width,height};
+    view++;
+    for(const detection of scan(tile)){
+      const hit=fromCrop(detection,tile,w,h);
+      if(!hit || hit.categories[0].score<.28)continue;
+      if(hit.boundingBox.width*hit.boundingBox.height<w*h*.0008)continue;
+      proposals.push({hit,view});
+    }
+  }
+  proposals.sort((a,b)=>b.hit.categories[0].score-a.hit.categories[0].score);
+  const found=[...initial];
+  for(const {hit,view} of proposals){
+    const box=hit.boundingBox,{categoryName:name,score}=hit.categories[0];
+    if(found.some(d=>d.boundingBox && (d.categories[0].categoryName===name?
+       adjacentCopies(box,d.boundingBox):overlap(box,d.boundingBox).iou>.64)))continue;
+    const supports=(d:Detection)=>d.categories[0]?.categoryName===name && d.boundingBox &&
+      overlap(box,d.boundingBox).iou>=.36;
+    const corroborated=raw.some(d=>d.categories[0]?.score>=.20 && supports(d)) ||
+      proposals.some(p=>p.view!==view && supports(p.hit));
+    const atEdge=name==='person' && nearBoundary(box,w,h);
+    const threshold=name==='person'
+      ? (corroborated ? (atEdge ? .33 : .36) : (atEdge ? .48 : .55))
+      : (corroborated ? .40 : .63);
+    if(score<threshold)continue;
+    found.push(hit);
+  }
+  return found;
+}

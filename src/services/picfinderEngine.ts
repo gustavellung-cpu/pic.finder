@@ -355,7 +355,7 @@ function searchableWords(text:string): string[] {
 function matchQueryFormsAgainstWords(token: string, words: string[]): number {
   if(!token)return 0;
   if(words.includes(token))return 1;
-  if(/^\d+$/.test(token) || token==='person')return 0;
+  if(/^\d+$/.test(token) || token==='person' || token==='cykel')return 0;
   let best=0;
   for(const form of expandSwedishQueryToken(token)){
     if(words.includes(form))return 0.94;
@@ -395,6 +395,26 @@ function subjectPositions(tokens:string[]){
     .filter(i=>i>=0);
 }
 
+function countMatches(actual:number,op:string,n:string){
+  return op==='minst'?actual>=Number(n):op==='högst'?actual<=Number(n):actual===Number(n);
+}
+function explicitCounts(lines:string[]){
+  const counts=new Map<string,number>();
+  const ambiguous=new Set<string>();
+  for(const line of lines){
+    const words=line.split(' ');
+    for(let i=1;i<words.length;i++){
+      const n=quantity(words[i-1]);
+      if(!n || !/^(?:person|hund|katt|bil|cykel|buss|häst|fågel)$/.test(words[i]))continue;
+      if(/^(?:minst|högst|max|cirka|omkring|varav|eller|inte|utan|över|under|än)$/.test(words[i-2]))continue;
+      if(words.slice(i+1,i+5).some(partialWord) && !words.includes('varav'))continue;
+      if(counts.has(words[i]) && counts.get(words[i])!==Number(n))ambiguous.add(words[i]);
+      counts.set(words[i],Number(n));
+    }
+  }
+  for(const subject of ambiguous)counts.delete(subject);
+  return counts;
+}
 function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof indexPhoto>) {
   const {subjects,relations}=index;
   const bound=new Set<string>();
@@ -433,6 +453,14 @@ function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof i
       if(!colors.every(c=>index.backdrop!.includes(c)) && !labelled)return null;
       bonus+=3;
     }
+    // A precise, unambiguous owner note can correct an undercount. Never
+    // borrow a count from a different object, a range, or a partial subset.
+    if(n && !partial && !place && !colors.length && index.noteCounts.has(subject)){
+      const actual=index.noteCounts.get(subject)!;
+      if(!countMatches(actual,op,n))return null;
+      bound.add(tokens[j]);bonus+=4;
+      continue;
+    }
     if(!matches.length){
       if(partial && subject==='person')return null;
       continue;
@@ -446,7 +474,7 @@ function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof i
     if(place && candidates.some(o=>o.places.includes(place)))bonus+=2;
     if(n && candidates.every(o=>o.count!=null)){
       const actual=candidates.reduce((sum,o)=>sum+o.count!,0);
-      if(op==='minst'?actual<Number(n):op==='högst'?actual>Number(n):actual!==Number(n))return null;
+      if(!countMatches(actual,op,n))return null;
       bound.add(tokens[j]);bonus+=3;
     }
   }
@@ -468,6 +496,10 @@ function alternatives(query:string){
 }
 function descriptionTokens(text:string){
   const spoken=(' '+text+' ')
+    .replace(/ (?:varav|därav) (?:en|ett) /gu,' varav 1 ')
+    .replace(/ (?:endast |bara )?(?:en del av|delar av) (?:en |några )?(personer|person|människor|människa)(?= )/gu,' delvis $1')
+    .replace(/ (?:längst |precis )?(?:ute )?(?:vid|i) (?:den |bildens )?(?:bildkanten|kanten|kant)(?= )/gu,' bildkant')
+    .replace(/ (?:som )?(?:står|sitter|ligger) (?=till vänster |till höger |bredvid |framför |bakom |i mitten )/gu,' ')
     .replace(/ (?:en grupp (?:med )?|flera |flera stycken |multiple )(?=personer |människor |folk |people )/gu,' minst 2 ')
     .replace(/ (\d+)(?:st(?:ycken)?)?(?:\s+|(?=pers))/gu,' $1 ')
     .replace(/ (?:ett par|ett par stycken) (?=personer |människor |hundar |katter |bilar )/gu,' 2 ')
@@ -482,7 +514,7 @@ function descriptionTokens(text:string){
     .replace(/ (?:svart och vit|svart vit|black and white)(?:a|t)? /gu,' svartvit ')
     .replace(/ (?:till )?(vänster|höger) sida /gu,' $1 ')
     .replace(/ (\p{L}+) (?:som )?är (\p{L}+)(?= |$)/gu,(m,noun,w)=>KNOWN_COLOR_TOKENS.has(canonical(w))?' '+w+' '+noun:m)
-    .replace(/ (?:varav|därav) (\p{L}+|\d+) (?:är |syns |bara |vid |i )*(delvis|avskurna|kanten|bildkanten)(?= |$)/gu,' $1 $2 personer');
+    .replace(/ (?:varav|därav) (\p{L}+|\d+) (?:är |syns |bara |vid |i )*(delvis|avskurna|kanten|bildkanten|bildkant)(?= |$)/gu,' $1 $2 personer');
   const words=extractWords(spoken).filter(w=>!filler.has(w)).map(canonical)
     .flatMap(w=>w==='svartvit'?['svart','vit']:[w]);
   return words;
@@ -609,7 +641,7 @@ function indexPhoto(a:IndexedAsset) {
     const date=new Date(a.creationDate);
     const dateWords=Number.isFinite(date.getTime())?[getSeason(date),months[date.getMonth()],String(date.getFullYear())]:[];
     const all=[...title,...tags,...objectWords,...ocr,...body,...notes,...dateWords];
-    return {title,ocr,subjects,relations,notes,noteLines,backdrop,objectWords,tags,body,dateWords,all};
+    return {title,ocr,subjects,relations,notes,noteLines,noteCounts:explicitCounts(noteLines),backdrop,objectWords,tags,body,dateWords,all};
 }
 
 // The app replaces updated assets immutably. Weak keys free the index with the photo.
