@@ -53,8 +53,10 @@ if(safari){
   writeFileSync(path,readFileSync(path,'utf8')+observer);
   process.exit(0);
 }
-const delegate=join(app,'AppDelegate.swift');
+// This version of Capacitor owns its UIWindow on SceneDelegate, not AppDelegate.
+const delegate=join(app,'SceneDelegate.swift');
 const source=readFileSync(delegate,'utf8');
-if(!source.includes('return true'))throw Error('Missing app launch hook');
+const hook='window?.makeKeyAndVisible()';
+if(!source.includes(hook)||source.includes('observeTest()'))throw Error('Missing or duplicate scene hook');
 const swift=readFileSync('search-test/observe.swift','utf8');
-writeFileSync(delegate,'import WebKit\n'+source.replace('return true','observeTest()\n        return true')+'\n'+swift);
+writeFileSync(delegate,'import WebKit\n'+source.replace(hook,hook+'\n        observeTest()')+'\n'+swift);

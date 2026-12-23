@@ -1,14 +1,15 @@
-name: iPhone Safari local search
+name: Installed iPhone app local search
 on:
   push:
     branches: [codex/ios-search-check]
-    paths: ['ios/phone/search-test/**']
+    paths: ['ios/phone/search-test/**', '.github/workflows/iphone-local-search.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: macos-15-intel
-    timeout-minutes: 26
+    timeout-minutes: 48
     defaults:
       run:
         working-directory: ios/phone
@@ -19,22 +20,38 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Boot a clean iPhone simulator
+      - name: Select Xcode and boot a clean iPhone
+        timeout-minutes: 7
         run: |
           set -euo pipefail
+          for xcode in /Applications/Xcode_26*.app; do
+            if [[ -d "$xcode" ]]; then export DEVELOPER_DIR="$xcode/Contents/Developer"; fi
+          done
+          if [[ -n "${DEVELOPER_DIR:-}" ]]; then echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"; fi
           xcodebuild -version
+          xcrun simctl list runtimes
           id=$(xcrun simctl list devices available -j | python3 search-test/device.py)
           echo "DEVICE=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
           xcrun simctl list devices | grep "$id"
-      - name: Stage the published web bundle and public test assets
-        run: node search-test/prepare-test.mjs --safari
-      - name: Import photos and run local AI searches in iPhone Safari
-        run: bash search-test/safari.sh
+      - name: Stage the app, verified offline models and public test photos
+        timeout-minutes: 6
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node prepare.mjs
+          node search-test/prepare-test.mjs
+      - name: Build PicFinder for the simulator
+        timeout-minutes: 21
+        run: |
+          set -eo pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "id=$DEVICE" -derivedDataPath DerivedData ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build | tail -65
+      - name: Install PicFinder, import six photos and verify twelve searches
+        timeout-minutes: 15
+        run: bash search-test/verify.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: PicFinder-iPhone-Safari
+          name: PicFinder-installed-iOS
           path: ios/phone/evidence/
           if-no-files-found: warn
           retention-days: 7

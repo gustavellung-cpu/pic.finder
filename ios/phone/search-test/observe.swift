@@ -1,13 +1,42 @@
 // Compiled into the disposable test app, never the shipping app.
 #if targetEnvironment(simulator)
-extension AppDelegate {
+extension SceneDelegate {
     func observeTest() {
-        let target = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("search.json")
-        Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
-            guard let vc = self?.window?.rootViewController as? CAPBridgeViewController, let view = vc.webView else {return}
-            view.evaluateJavaScript("JSON.stringify(window.picFinderTest || {phase:'startup',ready:document.readyState})") { value, _ in
-                guard let string = value as? String, string.utf8.count < 65536 else { return }
-                try? Data(string.utf8).write(to: target, options: .atomic)
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let target = folder.appendingPathComponent("search.json")
+        let native = ["bundle": Bundle.main.bundleIdentifier ?? "",
+                      "system": UIDevice.current.systemVersion,
+                      "device": ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "iPhone",
+                      "pid": String(ProcessInfo.processInfo.processIdentifier)]
+        func save(_ snapshot: [String: Any]) {
+            var report = snapshot
+            report["native"] = native
+            do {
+                let data = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
+                try data.write(to: target, options: .atomic)
+            } catch { NSLog("PicFinder test report: %@", error.localizedDescription) }
+        }
+        save(["phase": "scene"])
+        var pending = false
+        Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] timer in
+            guard let scene = self else { timer.invalidate(); return }
+            guard !pending, let vc = scene.window?.rootViewController as? CAPBridgeViewController,
+                  let view = vc.webView else { return }
+            pending = true
+            view.evaluateJavaScript("JSON.stringify(window.picFinderTest || {phase:'startup', ready:document.readyState, scheme:location.protocol})") { value, error in
+                defer { pending = false }
+                guard let string = value as? String, string.utf8.count < 65536,
+                      let report = (try? JSONSerialization.jsonObject(with: Data(string.utf8))) as? [String: Any],
+                      let phase = report["phase"] as? String else {
+                    save(["phase": "webview", "error": error?.localizedDescription ?? "Invalid report"])
+                    return
+                }
+                save(report)
+                if phase == "passed" || phase == "failed" { timer.invalidate(); return }
+                if ["gallery", "animals", "laptop", "three", "results"].contains(phase),
+                   FileManager.default.fileExists(atPath: folder.appendingPathComponent(phase + ".ack").path) {
+                    view.evaluateJavaScript("window.picFinderCaptured = '\(phase)'", completionHandler: nil)
+                }
             }
         }
     }
