@@ -7,7 +7,7 @@ import {Viewer} from './Viewer';
 import {ListFilter, PlusCircle} from 'lucide-react';
 import './gallery.css';
 import {glass,offerInstall,SaveToHome} from './iPhone';
-import {Share,Ellipsis} from 'lucide-react';
+import {Share,Ellipsis,UsersRound,PawPrint,Mountain,CarFront} from 'lucide-react';
 import {Postcards} from './Postcards';
 
 type Props={
@@ -56,6 +56,11 @@ function suggestions(photos:IndexedAsset[]){
  }
  return [...ideas];
 }
+function IdeaSymbol({query}:{query:string}){
+ const Icon=/person|människa/.test(query)?UsersRound:/hund|katt|husdjur/.test(query)?PawPrint:
+   /bil|buss/.test(query)?CarFront:/berg|sjö|natur/.test(query)?Mountain:Search;
+ return <Icon size={16}/>;
+}
 export function Gallery(p:Props){
  const [install,guide]=useState(false);
  const [filter,filters]=useState(false),[previewId,view]=useState('');
@@ -89,6 +94,10 @@ export function Gallery(p:Props){
  function submit(e:React.FormEvent){e.preventDefault();if(!value.trim()||p.busy)return;commit(value.trim());input.current?.blur();if(!p.offline)p.search(value.trim())}
  const albums=section===2&&!album&&!value;
  const showcase=!compact&&!sort&&!section&&!value&&filtered.length>=5;
+ const lead=filtered[0];
+ const ratio=lead?.width && lead?.height?lead.width/lead.height:1;
+ const layout=glass && value && filtered.length===1?'pf-single':compact?'pf-small':
+   !showcase?'':!glass?'pf-mosaic':ratio>=1.32?'pf-wide':ratio<=.8?'pf-tall':'';
  const title=album||sections[section][0];
  const at=filtered.findIndex(a=>a.localIdentifier===previewId);
  const selected=filtered[at];
@@ -130,15 +139,15 @@ export function Gallery(p:Props){
   </div>
  </div>
  {amount&&<progress className="pf-progress" aria-label="Bearbetar bilder" max={Number(amount[2])} value={Number(amount[1])}/>}
- <form data-working={working} onSubmit={submit}>{glass?<Search className="pf-glass-search" size={21}/>:<img className="pf-magic" alt="" src="./stars.svg"/>}<input ref={input} aria-label="Sök bilder" placeholder={glass?'Beskriv en bild…':'Sök i dina bilder'} enterKeyHint="search" value={value} onChange={e=>{type(e.target.value);commit('');more(80)}}/>
+ <form data-working={working} onSubmit={submit}>{glass?<Search className="pf-glass-search" size={21}/>:<img className="pf-magic" alt="" src="./stars.svg"/>}<input ref={input} aria-label="Sök bilder" placeholder={glass?'Sök med egna ord…':'Sök i dina bilder'} enterKeyHint="search" value={value} onChange={e=>{type(e.target.value);commit('');more(80)}}/>
  {value&&<button type="button" aria-label="Rensa" onClick={()=>{clear();input.current?.focus()}}><X size={19}/></button>}
  <button type="submit" className="pf-send" aria-label="Sök" disabled={p.busy} >{working?<Sparkles size={20}/>:glass?<img src="./stars.svg" width="26" alt=""/>:<Search size={21}/>}</button></form>
  {!value && ideas.length>0 && <div className="pf-ideas" role="group" aria-label="Sökförslag">{ideas.map(q=>
-   <button key={q} onClick={()=>{type(q);commit('');more(80)}}><Search size={14}/>{q[0].toLocaleUpperCase('sv-SE')+q.slice(1)}</button>)}</div>}
+   <button key={q} onClick={()=>{type(q);commit('');more(80)}}><IdeaSymbol query={q}/>{q[0].toLocaleUpperCase('sv-SE')+q.slice(1)}</button>)}</div>}
  {p.device.failed&&p.offline&&!p.device.progress&&<p role="status">Lokal analys är ofullständig. <button onClick={p.device.retry}>Försök igen</button></p>}
  {value&&<p role="status">{p.busy||p.device.progress?'Söker…':filtered.length+(filtered.length===1?' träff · ':' träffar · ')+(result&&!result.textOnly?'AI-sökning':result?.fallbackReason?'Lokal sökning · '+result.fallbackReason:p.offline?'Lokal sökning':'Lokal sökning · OpenAI är inte tillgängligt')}</p>}
  {working&&!filtered.length?<div className="pf-grid" aria-label="Söker">{[1,2,3,4].map(n=><article key={n}/>)}</div>:albums?<div className="pf-albums">{Array.from(groups,([name,list])=><button key={name} onClick={()=>select(name)}><img alt="" src={list[0].thumbnailUrl||list[0].imageUrl}/><strong>{name}</strong><p>{list.length} bilder</p></button>)}</div>:
- <div className={'pf-grid '+(glass&&value&&filtered.length===1?'pf-single':compact?'pf-small':showcase?'pf-mosaic':'')}>{filtered.slice(0,limit).map((a,i)=><article key={a.localIdentifier}>
+ <div className={'pf-grid '+layout}>{filtered.slice(0,limit).map((a,i)=><article key={a.localIdentifier}>
  <button className="pf-photo" aria-label={'Öppna '+a.title} onClick={e=>{
  const rect=e.currentTarget.getBoundingClientRect();
  document.documentElement.style.setProperty('--pf-origin',(rect.left+rect.width/2)+'px '+(rect.top+rect.height/2)+'px');
@@ -152,7 +161,7 @@ export function Gallery(p:Props){
  </main>
  {install&&<SaveToHome close={()=>guide(false)}/>}
  {copies&&<Copies sets={duplicates} close={()=>review(false)} remove={p.removeCopies}/>}
- {selected&&<Viewer photo={selected} index={at} count={filtered.length}
+ {selected&&<Viewer photo={selected} index={at} count={filtered.length} photos={glass?filtered:undefined}
    close={()=>view('')} details={()=>{view('');p.open(selected.localIdentifier)}}
    move={step=>{const next=filtered[at+step];if(next)view(next.localIdentifier)}}
    favorite={()=>p.favorite(selected.localIdentifier)}/>}

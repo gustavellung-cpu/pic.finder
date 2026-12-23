@@ -2,10 +2,10 @@ import {useEffect,useRef} from 'react';
 import {ChevronLeft, ChevronRight, Heart, Info, X} from 'lucide-react';
 import type {IndexedAsset} from './services/picfinderEngine';
 
-type Props={photo:IndexedAsset;index:number;count:number;move:(step:number)=>void;
+type Props={photo:IndexedAsset;index:number;count:number;photos?:IndexedAsset[];move:(step:number)=>void;
   favorite:()=>void;details:()=>void;close:()=>void};
 
-export function Viewer({photo,index,count,move,favorite,details,close}:Props){
+export function Viewer({photo,index,count,photos,move,favorite,details,close}:Props){
   const touch=useRef<{x:number;y:number;time:number}|null>(null);
   const stage=useRef<HTMLDivElement>(null);
   function finish(x?:number,y?:number){
@@ -19,6 +19,16 @@ export function Viewer({photo,index,count,move,favorite,details,close}:Props){
     if(dy>(fast?60:110)&&dy>Math.abs(dx)*1.25)close();
     else if(Math.abs(dx)>(fast?42:78)&&Math.abs(dx)>Math.abs(dy)*1.25)move(dx<0?1:-1);
   }
+  // A bounded window keeps long libraries from mounting thousands of images.
+  const start=Math.max(0,Math.min(index-4,count-9));
+  const strip=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const rail=strip.current;
+    const active=rail?.querySelector<HTMLButtonElement>('[aria-current]');
+    if(!rail||!active)return;
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    rail.scrollTo({left:active.offsetLeft+(active.offsetWidth-rail.clientWidth)/2,behavior:reduce?'auto':'smooth'});
+  },[index,count]);
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     const el=dialog.current!;
@@ -28,6 +38,7 @@ export function Viewer({photo,index,count,move,favorite,details,close}:Props){
   return <dialog ref={dialog} className="pf-viewer" aria-label="Bildvisning"
     onCancel={e=>{e.preventDefault();close()}}
     onKeyDown={e=>{if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)}}>
+    {photos && <img className="pf-ambient" src={photo.thumbnailUrl||photo.imageUrl} alt=""/>}
     <header>
       <button className="pf-round" aria-label="Stäng bild" onClick={close}><X/></button>
       <span aria-live="polite">{index+1} av {count}</span>
@@ -52,6 +63,13 @@ export function Viewer({photo,index,count,move,favorite,details,close}:Props){
       <button aria-label="Föregående bild" disabled={!index} onClick={()=>move(-1)}><ChevronLeft/></button>
       <button aria-label="Nästa bild" disabled={index>=count-1} onClick={()=>move(1)}><ChevronRight/></button>
     </div>
+    {photos && count>1 && <div ref={strip} className="pf-strip" role="group" aria-label="Bläddra mellan bilder">
+      {photos.slice(start,start+9).map((a,i)=><button key={a.localIdentifier}
+        aria-current={start+i===index?'true':undefined} aria-label={'Visa bild '+(start+i+1)+' av '+count}
+        onClick={()=>move(start+i-index)}>
+        <img src={a.thumbnailUrl||a.imageUrl} alt="" draggable={false}/>
+      </button>)}
+    </div>}
     <footer><div><h2>{photo.title}</h2><p>{photo.analysis?.description || 'Foto'}</p></div>
       <button className="pf-round" onClick={details} aria-label="Bilddetaljer"><Info/></button></footer>
   </dialog>
