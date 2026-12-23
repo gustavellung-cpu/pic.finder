@@ -1,0 +1,47 @@
+name: iPhone local photo search
+on:
+  push:
+    branches: [codex/ios-search-check]
+    paths: ['ios/phone/search-test/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26-intel
+    timeout-minutes: 26
+    defaults:
+      run:
+        working-directory: ios/phone
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Boot a clean iPhone simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if ".iOS-" in r for d in ds if d["name"].startswith("iPhone")))')
+          echo "DEVICE=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl list devices | grep "$id"
+      - name: Prepare simulator-only fixture driver
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node prepare.mjs
+          node search-test/prepare-test.mjs
+      - name: Build unsigned simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "id=$DEVICE" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build | tail -50
+      - name: Import photos and check on-device search in PicFinder
+        run: bash search-test/verify.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PicFinder-iPhone-local-search
+          path: ios/phone/evidence/
+          if-no-files-found: warn
+          retention-days: 7
