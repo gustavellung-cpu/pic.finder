@@ -1,0 +1,91 @@
+// Import neutral files through the real file input, wait for the real local
+// index, then type into PicFinder and compare the rendered photo buttons.
+(()=>{
+ const report=window.picFinderTest={phase:'startup',tests:[],assets:[],blocked:[],errors:[],userAgent:navigator.userAgent};
+ const original=window.fetch.bind(window);
+ window.fetch=(input,init)=>{
+   const url=typeof input==='string'?input:input.url||input.href;
+   const local=window.picFinderTestAssets[url];
+   if(local){report.assets.push(local);return original(local)}
+   if(/^https?:/.test(url)){
+     report.blocked.push(new URL(url).hostname);
+     return Promise.reject(Error('External request blocked by test'));
+   }
+   return original(input,init);
+ };
+ const $=s=>document.querySelector(s);
+ const wait=n=>new Promise(r=>setTimeout(r,n));
+ const fail=e=>{report.errors.push(String(e.message||e).slice(0,200));report.phase='failed'};
+ window.addEventListener('error',e=>{if(e.message)report.errors.push(e.message.slice(0,200))});
+ async function until(fn,ms=20000){
+   const start=Date.now();
+   while(!fn()){
+     if(Date.now()-start>ms)throw Error('Timeout '+report.phase+' '+document.body.innerText.slice(0,130));
+     await wait(100);
+   }
+ }
+ function ids(){
+   return [...document.querySelectorAll('button.pf-photo')].map(b=>b.getAttribute('aria-label').replace(/^Öppna /,'')).sort();
+ }
+ function indexed(){
+   return new Promise((resolve,reject)=>{
+     const req=indexedDB.open('picfinder_library_db');req.onerror=()=>reject(req.error);
+     req.onsuccess=()=>{
+       const db=req.result;
+       const all=db.transaction('user_assets').objectStore('user_assets').getAll();
+       all.onerror=()=>reject(all.error);
+       all.onsuccess=()=>{db.close();resolve(all.result.map(a=>({title:a.title,model:a.analysisModel,description:a.analysis?.description,scene:a.analysis?.scene})))};
+     };
+   });
+ }
+ async function run(){
+   report.phase='loading';
+   await until(()=>$('input[type=file]')&&$('input[aria-label="Sök bilder"]')&&!$('.pf-intro'),45000);
+   if(ids().length)throw Error('Expected fresh simulator');
+   const files=new DataTransfer();
+   for(let i=0;i<6;i++){
+     const blob=await (await original('./test-assets/P'+i+'.jpg')).blob();
+     if(!blob.size)throw Error('Photo data unavailable');
+     files.items.add(new File([blob],'P'+i+'.jpg',{type:'image/jpeg'}));
+   }
+   report.phase='import';
+   const field=$('input[type=file]');
+   field.files=files.files;field.dispatchEvent(new Event('change',{bubbles:true}));
+   await until(()=>ids().length===6,90000);
+   report.phase='index';
+   await until(()=>$('form[data-working="false"]')&&document.body.innerText.includes('6 bilder · Lokal AI'),180000);
+   await wait(600);
+   report.index=await indexed();
+   if(report.index.length!==6||!report.index.every(a=>a.model?.endsWith('lokal v4')))throw Error('Missing local AI index');
+   report.phase='gallery';
+   await wait(3800);
+   const input=$('input[aria-label="Sök bilder"]');
+   const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+   async function search(q,expected){
+     set.call(input,q);
+     input.dispatchEvent(new Event('input',{bubbles:true}));
+     await wait(250);
+     input.form.requestSubmit();
+     await wait(550);
+     const actual=ids();
+     report.tests.push({q,expected,actual,ok:actual.join()===expected.join()&&input.value===q});
+   }
+   report.phase='queries';
+   for(const [q,expected] of [
+     ['hund',['P1']],['katt',['P2']],['svart bil',['P3']],['hund eller katt',['P1','P2']],
+     ['dator med en gul kopp',['P4']],['berg',['P5']],['buss med tre personer',[]],['hund och katt',[]],
+     ['buss utan person',[]],['fyra personer varav två vid kanten',['P0']],
+     ['Buss med fyra personer varav två bara syns till viss del',['P0']],['4 personer',['P0']]
+   ])await search(q,expected);
+   report.phase='results';
+   await wait(3800);
+   if(ids().join()==='P0'){
+     $('button.pf-photo').click();
+     await until(()=>$('.pf-viewer[open]'));
+     await wait(750);
+     report.detail=$('.pf-viewer footer').innerText;
+   }
+   report.phase=report.tests.every(t=>t.ok)&&!report.errors.length&&report.detail?.includes('4 personer')&&report.detail.includes('2 vid bildkanten')?'passed':'failed';
+ }
+ window.addEventListener('load',()=>run().catch(fail),{once:true});
+})();
