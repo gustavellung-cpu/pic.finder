@@ -2,11 +2,13 @@
 // search code are unchanged. Stage the same verified model files before launch.
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs';
+import {cpSync,readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const app='ios/App/App';
 const dir=join(app,'public');
+const safari=process.argv.includes('--safari');
+if(safari)cpSync('../../docs',dir,{recursive:true});
 const fixtures=join(dir,'test-assets');
 mkdirSync(fixtures,{recursive:true});
 const runtime='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm/vision_wasm_internal';
@@ -44,6 +46,13 @@ const index=join(dir,'index.html');
 const head=`<meta http-equiv="Content-Security-Policy" content="connect-src 'self' capacitor: data: blob:; img-src 'self' capacitor: data: blob:; object-src 'none'; frame-src 'none'">
 <script src="./models.js"></script><script src="./drive.js"></script>`;
 writeFileSync(index,readFileSync(index,'utf8').replace('</head>',head+'</head>'));
+if(safari){
+  // The simulator and runner share loopback. Keep the report inside the job.
+  const path=join(dir,'models.js');
+  const observer=readFileSync('search-test/loopback.js','utf8');
+  writeFileSync(path,readFileSync(path,'utf8')+observer);
+  process.exit(0);
+}
 const delegate=join(app,'AppDelegate.swift');
 const source=readFileSync(delegate,'utf8');
 if(!source.includes('return true'))throw Error('Missing app launch hook');
