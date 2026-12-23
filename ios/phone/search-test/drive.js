@@ -34,7 +34,7 @@
        const db=req.result;
        const all=db.transaction('user_assets').objectStore('user_assets').getAll();
        all.onerror=()=>reject(all.error);
-       all.onsuccess=()=>{db.close();resolve(all.result.map(a=>({title:a.title,model:a.analysisModel,description:a.analysis?.description,scene:a.analysis?.scene})))};
+       all.onsuccess=()=>{db.close();resolve(all.result.map(a=>({title:a.title,model:a.analysisModel,analysis:a.analysis,width:a.width,height:a.height})))};
      };
    });
  }
@@ -85,7 +85,7 @@
      await wait(750);
      report.detail=$('.pf-viewer footer').innerText;
    }
-   report.phase=report.tests.every(t=>t.ok)&&!report.errors.length&&report.detail?.includes('4 personer')&&report.detail.includes('2 vid bildkanten')?'passed':'failed';
+   report.phase=report.blocked.every(host=>host==='odml.pa.googleapis.com')&&report.tests.every(t=>t.ok)&&!report.errors.length&&report.detail?.includes('4 personer')&&report.detail.includes('2 vid bildkanten')?'passed':'failed';
  }
  window.addEventListener('load',()=>run().catch(fail),{once:true});
 })();
