@@ -9,7 +9,7 @@ import time
 
 def screenshot(name):
     subprocess.run(["xcrun", "simctl", "io", os.environ["DEVICE"], "screenshot",
-                    f"evidence/{name}.png"], timeout=25, check=True)
+                    f"evidence/{name}.png"], timeout=75, check=True)
 
 
 def validate(report, pid):
@@ -28,6 +28,7 @@ def validate(report, pid):
 def watch(folder, pid):
     path = folder / "search.json"
     previous = None
+    analyzed = 0
     start = changed = time.monotonic()
     while time.monotonic() - start < 660:
         time.sleep(0.4)
@@ -37,11 +38,13 @@ def watch(folder, pid):
             continue
         report = json.loads(path.read_bytes())
         phase = report["phase"]
-        if previous == phase:
+        completed = report.get("analyzed", 0)
+        if previous == phase and completed == analyzed:
             continue
+        analyzed = completed
         previous = phase
         changed = time.monotonic()
-        line = f"+{changed-start:.1f}s PicFinder {phase}, {len(report.get('tests', []))} searches"
+        line = f"+{changed-start:.1f}s PicFinder {phase}, {analyzed}/6 analyzed, {len(report.get('tests', []))} searches"
         print(line)
         with open("evidence/timeline.txt", "a") as log:
             print(line, file=log)
@@ -51,11 +54,11 @@ def watch(folder, pid):
             screenshot(phase)
             (folder / (phase + ".ack")).touch()
         if phase in ("passed", "failed"):
-            screenshot(phase)
             print(json.dumps(report, ensure_ascii=False))
             if phase != "passed":
                 raise RuntimeError("Search test failed")
             validate(report, pid)
+            screenshot(phase)
             return
     raise TimeoutError("App test exceeded 11 minutes")
 

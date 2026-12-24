@@ -19,14 +19,14 @@
    report.phase=phase;
    if(report.platform==='ios'){
      // Give the host time to capture a real simulator screen on a slow runner.
-     for(let i=0;i<180&&window.picFinderCaptured!==phase;i++)await wait(200);
+     for(let i=0;i<440&&window.picFinderCaptured!==phase;i++)await wait(200);
    }else await wait(3800);
  }
  const fail=e=>{report.errors.push(String(e.message||e).slice(0,200));report.phase='failed'};
  window.addEventListener('error',e=>{if(e.message)report.errors.push(e.message.slice(0,200))});
  async function until(fn,ms=20000){
    const start=Date.now();
-   while(!fn()){
+   while(!await fn()){
      if(Date.now()-start>ms)throw Error('Timeout '+report.phase+' '+document.body.innerText.slice(0,130));
      await wait(100);
    }
@@ -63,10 +63,15 @@
    field.files=files.files;field.dispatchEvent(new Event('change',{bubbles:true}));
    await until(()=>ids().length===6,150000);
    report.phase='index';
-   await until(()=>$('form[data-working="false"]')&&document.body.innerText.includes('6 bilder · Lokal AI'),240000);
-   await wait(600);
-   report.index=await indexed();
-   if(report.index.length!==6||!report.index.every(a=>a.model?.endsWith('lokal v4')))throw Error('Missing local AI index');
+   // The gallery can briefly be idle between the first photo and the next
+   // batch. Wait for all six persisted records as well as an idle UI.
+   await until(async()=>{
+     report.index=await indexed();
+     const ready=report.index.filter(a=>a.analysis&&a.model?.endsWith('lokal v4'));
+     report.analyzed=ready.length;
+     const titles=ready.map(a=>a.title).sort().join();
+     return titles==='P0,P1,P2,P3,P4,P5'&&$('form[data-working="false"]')&&document.body.innerText.includes('6 bilder · Lokal AI');
+   },240000);
    await capture('gallery');
    const input=$('input[aria-label="Sök bilder"]');
    const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
