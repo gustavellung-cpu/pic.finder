@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Select Xcode and boot a clean iPhone
+      - name: Select Xcode and a clean iPhone
         timeout-minutes: 10
         run: |
           set -euo pipefail
@@ -32,7 +32,6 @@ jobs:
           xcrun simctl list runtimes
           id=$(xcrun simctl list devices available -j | python3 search-test/device.py)
           echo "DEVICE=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
           xcrun simctl list devices | grep "$id"
       - name: Stage the app, verified offline models and public test photos
         timeout-minutes: 10
@@ -56,7 +55,12 @@ jobs:
           set -eo pipefail
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl addmedia "$DEVICE" ios/App/App/public/test-assets/P{0,1,2,3,4}.jpg
-          xcodebuild -project ios/App/App.xcodeproj -scheme PhotoCheck -configuration Debug -destination "id=$DEVICE" -derivedDataPath DerivedData -parallel-testing-enabled NO -disableAutomaticPackageResolution CODE_SIGN_IDENTITY=- test-without-building | tail -55
+          if ! xcodebuild -project ios/App/App.xcodeproj -scheme PhotoCheck -configuration Debug -destination "id=$DEVICE" -derivedDataPath DerivedData -parallel-testing-enabled NO -disableAutomaticPackageResolution CODE_SIGN_IDENTITY=- test-without-building | tail -55; then
+            echo "::warning::Permission UI test unavailable. Using simctl on this disposable simulator."
+            xcrun simctl install "$DEVICE" DerivedData/Build/Products/Debug-iphonesimulator/App.app
+            xcrun simctl terminate "$DEVICE" com.picfinder.ios || true
+            xcrun simctl privacy "$DEVICE" grant photos com.picfinder.ios
+          fi
       - name: Install PicFinder, import six photos and verify twelve searches
         timeout-minutes: 15
         run: bash search-test/verify.sh

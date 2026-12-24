@@ -8,6 +8,9 @@ ui.build_configurations.each do |config|
   config.build_settings.merge!({
     'GENERATE_INFOPLIST_FILE' => 'YES',
     'TEST_TARGET_NAME' => app.name,
+    'PRODUCT_NAME' => 'PhotoUITests',
+    'PRODUCT_MODULE_NAME' => 'PhotoUITests',
+    'CODE_SIGN_STYLE' => 'Automatic',
     'PRODUCT_BUNDLE_IDENTIFIER' => 'com.picfinder.ios.PhotoUITests',
     'TARGETED_DEVICE_FAMILY' => '1',
     'SWIFT_VERSION' => '5.0'
