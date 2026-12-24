@@ -21,6 +21,8 @@ def validate(report, pid):
         raise ValueError("Unexpected search results")
     if len(report["index"]) != 6 or not all(a["model"].endswith("lokal v4") for a in report["index"]):
         raise ValueError("Expected local analysis on every image")
+    if report["reused"] < 5 or report["total"] != report["initial"] + 1 or report["fileChanges"] != 0:
+        raise ValueError("Camera roll didn't update incrementally")
     if len(set(report["assets"])) != 4 or set(report["blocked"]) - {"odml.pa.googleapis.com"} or report["errors"]:
         raise ValueError("Unexpected model loading, external request or runtime error")
 
@@ -44,11 +46,14 @@ def watch(folder, pid):
         analyzed = completed
         previous = phase
         changed = time.monotonic()
-        line = f"+{changed-start:.1f}s PicFinder {phase}, {analyzed}/6 analyzed, {len(report.get('tests', []))} searches"
+        line = f"+{changed-start:.1f}s PicFinder {phase}, {analyzed} analyzed, {len(report.get('tests', []))} searches"
         print(line)
         with open("evidence/timeline.txt", "a") as log:
             print(line, file=log)
         Path("evidence/report.json").write_text(json.dumps(report, ensure_ascii=False))
+        if phase == "addphoto":
+            subprocess.run(["xcrun", "simctl", "addmedia", os.environ["DEVICE"],
+                            "ios/App/App/public/test-assets/P5.jpg"], timeout=90, check=True)
         if phase in ("gallery", "animals", "laptop", "three", "results"):
             time.sleep(0.6)
             screenshot(phase)

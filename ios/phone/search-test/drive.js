@@ -1,10 +1,10 @@
-// Import neutral files through the real file input, wait for the real local
-// index, then type into PicFinder and compare the rendered photo buttons.
+// On iOS the host seeds Photos through simctl. Only Safari uses the file picker.
 (()=>{
  const report=window.picFinderTest={phase:'startup',tests:[],assets:[],blocked:[],errors:[],userAgent:navigator.userAgent};
  const original=window.fetch.bind(window);
  window.fetch=(input,init)=>{
    const url=typeof input==='string'?input:input.url||input.href;
+   if(url.startsWith('capacitor://localhost/models/'))report.assets.push(url);
    const local=window.picFinderTestAssets[url];
    if(local){report.assets.push(local);return original(local)}
    if(/^https?:/.test(url)){
@@ -31,8 +31,62 @@
      await wait(100);
    }
  }
+ const names=new Map();
+ function title(b){return b.getAttribute('aria-label').replace(/^Öppna /,'')}
  function ids(){
-   return [...document.querySelectorAll('button.pf-photo')].map(b=>b.getAttribute('aria-label').replace(/^Öppna /,'')).sort();
+   return [...document.querySelectorAll('button.pf-photo')].map(b=>names.size?names.get(title(b)):title(b)).filter(Boolean).sort();
+ }
+ async function cameraRoll(){
+   report.fileChanges=0;
+   $('input[type=file]').addEventListener('change',()=>report.fileChanges++);
+   report.phase='index';
+   await until(()=>$('[data-connect]')&&!$('[data-connect]').disabled);
+   $('[data-connect]').click();
+   function complete(min){
+     const d=$('.pf-roll').dataset;
+     report.analyzed=Number(d.done);
+     report.ui=document.body.innerText.slice(0,280);
+     report.total=Number(d.count);
+     return d.access==='full'&&report.total>=min&&report.analyzed===report.total&&$('form[data-working="false"]');
+   }
+   await until(()=>complete(5),240000);
+   report.initial=report.total;
+   const originalToken=new URL($('button.pf-photo img').src).host;
+   const before=new Set((await window.webkit.messageHandlers.photoLibrary.postMessage({action:'page',token:originalToken,slot:0})).map(a=>a.id));
+   report.phase='addphoto';
+   await until(()=>complete(report.initial+1),150000);
+   report.phase='reconcile';
+   const first=$('button.pf-photo img');
+   await until(()=>first?.naturalWidth>0,20000);
+   const token=new URL(first.src).host;
+   const d=$('.pf-roll').dataset;
+   report.reused=Number(d.reused);
+   report.missed=Number(d.missed);
+   const list=await window.webkit.messageHandlers.photoLibrary.postMessage({action:'page',token,slot:0});
+   const saved=await new Promise((ok,fail)=>{
+     const req=indexedDB.open('pf-camera-roll-v1');
+     req.onsuccess=()=>{
+       const all=req.result.transaction('photos').objectStore('photos').getAll();
+       all.onsuccess=()=>{req.result.close();ok(all.result)};
+       all.onerror=()=>fail(all.error);
+     };
+     req.onerror=()=>fail(req.error);
+   });
+   if(saved.some(r=>r.imageUrl||r.thumbnailUrl||r.data))throw Error('Persisted photo data');
+   const sizes=['810x1080','800x1283','800x550','800x533','540x360','540x360'];
+   report.index=[];
+   for(const a of list){
+     const row=saved.find(r=>r.key==='ios:'+a.id);
+     const size=a.width+'x'+a.height;
+     if(!sizes.includes(size))continue;
+     // P5 was inserted after the first pass. Do not infer identity from labels or predictions.
+     const n=size==='540x360'?(before.has(a.id)?4:5):sizes.indexOf(size);
+     const id='P'+n;
+     names.set('Bild '+(a.slot+1),id);
+     report.index.push({title:id,model:row?.analysisModel,analysis:row?.analysis,width:a.width,height:a.height});
+   }
+   if(ids().join()!=='P0,P1,P2,P3,P4,P5')throw Error('Unexpected PhotoKit fixtures '+ids().join());
+   if(report.fileChanges||report.reused<5||report.missed||saved.length!==report.total)throw Error('Incremental sync mismatch');
  }
  function indexed(){
    return new Promise((resolve,reject)=>{
@@ -52,6 +106,8 @@
    report.phase='loading';
    await until(()=>$('input[type=file]')&&$('input[aria-label="Sök bilder"]')&&!$('.pf-intro'),45000);
    if(ids().length)throw Error('Expected fresh simulator');
+   if(report.platform==='ios')await cameraRoll();
+   else{
    const files=new DataTransfer();
    for(let i=0;i<6;i++){
      const blob=await (await original('./test-assets/P'+i+'.jpg')).blob();
@@ -72,6 +128,7 @@
      const titles=ready.map(a=>a.title).sort().join();
      return titles==='P0,P1,P2,P3,P4,P5'&&$('form[data-working="false"]')&&document.body.innerText.includes('6 bilder · Lokal AI');
    },240000);
+   }
    await capture('gallery');
    const input=$('input[aria-label="Sök bilder"]');
    const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
@@ -95,7 +152,7 @@
    ])await search(q,expected);
    await capture('results');
    if(ids().join()==='P0'){
-     $('button.pf-photo').click();
+     [...document.querySelectorAll('button.pf-photo')].find(b=>(names.get(title(b))||title(b))==='P0').click();
      await until(()=>$('.pf-viewer[open]'));
      await wait(750);
      report.detail=$('.pf-viewer footer').innerText;

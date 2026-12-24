@@ -1,6 +1,6 @@
 // Instrument a disposable simulator build only. The published JS, models and
 // search code are unchanged. Stage the same verified model files before launch.
-import {execFileSync} from 'node:child_process';
+import {stageModels,download} from '../models.mjs';
 import {createHash} from 'node:crypto';
 import {cpSync,readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -11,25 +11,7 @@ const safari=process.argv.includes('--safari');
 if(safari)cpSync('../../docs',dir,{recursive:true});
 const fixtures=join(dir,'test-assets');
 mkdirSync(fixtures,{recursive:true});
-const runtime='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm/vision_wasm_internal';
-const modelBase='https://storage.googleapis.com/mediapipe-models/';
-const urls=[
-  [runtime+'.js','Z7StZ5RJcSs3EfKXmlgPiTmA4F5szsdMiRSQlDh+2LQ='],
-  [runtime+'.wasm','GaUhI/EwEbwQZVbVxA9d7aki4BIg67msypsscpK9ASI='],
-  [modelBase+'object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite','ByC/JHvXbmWU6ij6nG98UkK+d0gYmX277/xNpGDHI7s='],
-  [modelBase+'image_classifier/efficientnet_lite0/int8/1/efficientnet_lite0.tflite','vC/+GcERjeDAwqkIiZLaVYlyJlbg+6gUIThTAKSjSxY=']
-];
-function download(url,file){
-  execFileSync('curl',['-fsSL','--proto','=https','--max-time','90','--retry','3','-H','Accept: '+(file.endsWith('.jpg')?'image/jpeg':'*/*'),url,'-o',file]);
-  return readFileSync(file);
-}
-const mapping={};
-for(const [url,hash] of urls){
-  const filename=url.split('/').pop();
-  const data=download(url,join(fixtures,filename));
-  if(createHash('sha256').update(data).digest('base64')!==hash)throw Error('Asset integrity '+filename);
-  mapping[url]='./test-assets/'+filename;
-}
+const mapping=safari?stageModels(fixtures):{};
 const sampleURLs=[...readFileSync('../../src/data/samplePhotos.ts','utf8').matchAll(/imageUrl: '(https:\/\/images\.unsplash\.com\/photo-[^']+)'/g)].map(m=>m[1]);
 const images=[
   'https://raw.githubusercontent.com/ultralytics/ultralytics/1d69d7478162e5e84aa735a46777c4fbd10978b6/ultralytics/assets/bus.jpg',
@@ -43,7 +25,7 @@ for(const [i,url] of images.entries()){
 copyFileSync('search-test/drive.js',join(dir,'drive.js'));
 writeFileSync(join(dir,'models.js'),'window.picFinderTestAssets='+JSON.stringify(mapping)+';');
 const index=join(dir,'index.html');
-const head=`<meta http-equiv="Content-Security-Policy" content="connect-src 'self' capacitor: data: blob:; img-src 'self' capacitor: data: blob:; object-src 'none'; frame-src 'none'">
+const head=`<meta http-equiv="Content-Security-Policy" content="connect-src 'self' capacitor: data: blob:; img-src 'self' capacitor: pf-photo: data: blob:; object-src 'none'; frame-src 'none'">
 <script src="./models.js"></script><script src="./drive.js"></script>`;
 writeFileSync(index,readFileSync(index,'utf8').replace('</head>',head+'</head>'));
 if(safari){
@@ -59,4 +41,4 @@ const source=readFileSync(delegate,'utf8');
 const hook='window?.makeKeyAndVisible()';
 if(!source.includes(hook)||source.includes('observeTest()'))throw Error('Missing or duplicate scene hook');
 const swift=readFileSync('search-test/observe.swift','utf8');
-writeFileSync(delegate,'import WebKit\n'+source.replace(hook,hook+'\n        observeTest()')+'\n'+swift);
+writeFileSync(delegate,source.replace(hook,hook+'\n        observeTest()')+'\n'+swift);

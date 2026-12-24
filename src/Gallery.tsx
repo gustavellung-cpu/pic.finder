@@ -11,6 +11,7 @@ import {Share,Ellipsis,UsersRound,PawPrint,Mountain,CarFront} from 'lucide-react
 import {Postcards} from './Postcards';
 
 type Props={
+ cameraRoll?:React.ReactNode,
  device:{progress:string,failed:boolean,retry:()=>void},
  photos:IndexedAsset[],theme:'dark'|'light',toggle:()=>void,offline:boolean, switchMode:()=>void,
  search:(q:string)=>void, busy:boolean, outcome:SearchOutcome|null,
@@ -139,6 +140,7 @@ export function Gallery(p:Props){
   </div>
  </div>
  {amount&&<progress className="pf-progress" aria-label="Bearbetar bilder" max={Number(amount[2])} value={Number(amount[1])}/>}
+ {!section&&!value&&!album&&p.cameraRoll}
  <form data-working={working} onSubmit={submit}>{glass?<Search className="pf-glass-search" size={21}/>:<img className="pf-magic" alt="" src="./stars.svg"/>}<input ref={input} aria-label="Sök bilder" placeholder={glass?'Sök med egna ord…':'Sök i dina bilder'} enterKeyHint="search" value={value} onChange={e=>{type(e.target.value);commit('');more(80)}}/>
  {value&&<button type="button" aria-label="Rensa" onClick={()=>{clear();input.current?.focus()}}><X size={19}/></button>}
  <button type="submit" className="pf-send" aria-label="Sök" disabled={p.busy} >{working?<Sparkles size={20}/>:glass?<img src="./stars.svg" width="26" alt=""/>:<Search size={21}/>}</button></form>

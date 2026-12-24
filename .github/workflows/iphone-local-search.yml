@@ -1,8 +1,8 @@
 name: Installed iPhone app local search
 on:
   push:
-    branches: [codex/ios-search-check]
-    paths: ['ios/phone/search-test/**', '.github/workflows/iphone-local-search.yml']
+    branches: [codex/ios-search-check, codex/ios-camera-roll]
+    paths: ['ios/phone/**', 'src/**', 'build-pages.mjs', '.github/workflows/iphone-local-search.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,8 +31,9 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl list devices | grep "$id"
       - name: Stage the app, verified offline models and public test photos
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix ../..
           npm ci --ignore-scripts --no-audit --no-fund
           node prepare.mjs
           node search-test/prepare-test.mjs

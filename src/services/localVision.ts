@@ -9,6 +9,7 @@ const model='https://storage.googleapis.com/mediapipe-models/object_detector/eff
 const sceneModel='https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/int8/1/efficientnet_lite0.tflite';
 const cacheName='picfinder-vision-v1';
 async function asset(url:string,hash:string){
+  if(location.protocol==='capacitor:')url=new URL('./models/'+url.split('/').pop(),location.href).href;
   const cache=await self.caches?.open(cacheName).catch(()=>undefined);
   const old=await cache?.match(url).catch(()=>undefined);
   async function verified(response:Response) {

@@ -1,0 +1,12 @@
+.pf .pf-roll{padding:12px 14px;margin:12px 0;border-radius:22px;border:1px solid #949ef343;background:linear-gradient(125deg,#719cff1c,#bc8dff16);text-align:left}
+.pf .pf-roll .pf-roll-line,.pf .pf-roll .pf-roll-buttons{display:flex;align-items:center;gap:10px}
+.pf .pf-roll .pf-roll-line>div{flex:1}
+.pf .pf-roll strong{font-size:16px;letter-spacing:-.02em}
+.pf .pf-roll svg{flex:none}
+.pf .pf-roll p{font-size:13px;font-weight:450;opacity:.82;line-height:1.35;margin:3px 0;white-space:normal}
+.pf .pf-roll button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;border-radius:23px;background:#8194ff22;color:inherit;padding:0 12px;font-size:14px;font-weight:600}
+.pf .pf-roll [data-connect]{background:linear-gradient(120deg,#375cd1,#673dbd);color:white}
+.pf .pf-roll .pf-roll-buttons,.pf .pf-roll-more{margin-top:8px;flex-wrap:wrap}
+.pf .pf-roll-more label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.pf .pf-roll-more input{width:20px;height:20px;accent-color:#7956eb}
+.pf .pf-roll button:active{opacity:.68}

@@ -11,7 +11,11 @@ import {DEFAULT_PHOTO_LIBRARIES} from './services/picfinderEngine';
 if(location.protocol==='https:' && location.hostname==='gustavellung-cpu.github.io' && 'serviceWorker' in navigator){
   navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});
 }
-export default function LocalLibrary(){
+export type CameraRoll={
+ items:IndexedAsset[], controls:React.ReactNode, progress:string,
+ edit:(a:IndexedAsset)=>Promise<void>
+};
+export default function LocalLibrary({roll}:{roll?:CameraRoll}={}){
  const [items,set]=useState<IndexedAsset[]>([]);
  const device=useDeviceIndex(items,set,true);
  const [id,open]=useState(''),[light,setLight]=useState(()=>{
@@ -24,7 +28,8 @@ export default function LocalLibrary(){
  const [busy,progress]=useState('Läser biblioteket…'),[notice,announce]=useState('');
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>announce(''),4500);return ()=>clearTimeout(t)},[notice]);
  useEffect(()=>{loadLibraryFromIndexedDB().then(x=>set(x.userAssets)).catch(()=>announce('Webbläsaren kan inte öppna biblioteket.')).finally(()=>progress(''))},[]);
- const photo=items.find(a=>a.localIdentifier===id);
+ const combined=roll?[...items,...roll.items]:items;
+ const photo=combined.find(a=>a.localIdentifier===id);
  async function add(files:File[]){
   if(busy)return;
   announce(''); void requestPersistentStorage();
@@ -51,6 +56,9 @@ export default function LocalLibrary(){
   if(failed)announce(failed+' bilder kunde inte sparas. Kontrollera filformat och ledigt utrymme.');
  }
  async function save(a:IndexedAsset){
+  if(roll&&a.localIdentifier.startsWith('ios:')){
+    try {await roll.edit(a);return true}catch{alert('Kunde inte spara ändringen.');return false}
+  }
   try{await upsertUserAssetsInIndexedDB([a],true);set(old=>old.map(x=>x.localIdentifier===a.localIdentifier?a:x));return true}
   catch{alert('Kunde inte spara ändringen.')}
  }
@@ -63,15 +71,15 @@ export default function LocalLibrary(){
  }
  const button='cursor-pointer px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-sm font-semibold disabled:opacity-50';
  return <>
- <Gallery local device={device} photos={items} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
+ <Gallery local device={device} photos={combined} cameraRoll={roll?.controls} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
   offline switchMode={()=>{}} aiError={false} search={()=>{}} busy={!!busy} outcome={null}
   removeCopies={async ids=>{
     await deleteUserAssetsFromIndexedDB(ids,true);
     set(old=>old.filter(a=>!ids.includes(a.localIdentifier)));
     announce('Valda kopior har tagits bort.');
   }}
-  upload={add} favorite={id=>{const a=items.find(a=>a.localIdentifier===id);if(a)void save({...a,isFavorite:!a.isFavorite})}}
-  open={open} tools={()=>{}} premium={()=>{}} progress={busy} backup={backup}/>
+  upload={add} favorite={id=>{const a=combined.find(a=>a.localIdentifier===id);if(a)void save({...a,isFavorite:!a.isFavorite})}}
+  open={open} tools={()=>{}} premium={()=>{}} progress={busy||roll?.progress||''} backup={backup}/>
  {notice&&<button className="pf-toast fixed bottom-28 left-1/2 -translate-x-1/2 text-white rounded-2xl p-4" onClick={()=>announce('')}>{notice} ×</button>}
  {photo&&<dialog open aria-label="Bilddetaljer" className="pf-view pf-meta fixed inset-0 w-full h-full max-w-none max-h-none bg-slate-950/95 text-white p-5 overflow-auto z-50"><div className="mx-auto max-w-2xl flex flex-col gap-4">
  <button className={button+' self-end bg-white/10'} onClick={()=>open('')}><X/>Stäng</button><img className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
@@ -88,6 +96,6 @@ export default function LocalLibrary(){
    <span className="text-xs font-normal opacity-80">En beskrivning per rad. Du kan söka på ord från flera rader.</span>
   </label>
  <div className="flex gap-2"><button className={button+' bg-violet-500'}>Spara</button><button type="button" aria-label="Favorit" className={button+' bg-white/10'} onClick={()=>save({...photo,isFavorite:!photo.isFavorite})}><Heart fill={photo.isFavorite?'pink':'none'}/></button>
- <button type="button" className={button+' bg-white/10 ml-auto'} aria-label="Ta bort" onClick={async()=>{if(confirm('Ta bort kopian ur PicFinder?')){try{await deleteUserAssetsFromIndexedDB([id],true)}catch{alert('Kunde inte ta bort bilden.');return}set(items.filter(a=>a!==photo));open('')}}}><Trash2/></button></div></form></div></dialog>}
+ {!id.startsWith('ios:')&&<button type="button" className={button+' bg-white/10 ml-auto'} aria-label="Ta bort" onClick={async()=>{if(confirm('Ta bort kopian ur PicFinder?')){try{await deleteUserAssetsFromIndexedDB([id],true)}catch{alert('Kunde inte ta bort bilden.');return}set(items.filter(a=>a!==photo));open('')}}}><Trash2/></button>}</div></form></div></dialog>}
  </>
 }
