@@ -2,6 +2,19 @@
 #if targetEnvironment(simulator)
 extension SceneDelegate {
     func observeTest() {
+        if ProcessInfo.processInfo.arguments.contains("--photo-authorization-check") {
+            // Dedicated launch on a clean simulator. The next launch exercises the app's own controls.
+            let controller = UIViewController()
+            let label = UILabel()
+            controller.view = label
+            window?.rootViewController = controller
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+                DispatchQueue.main.async {
+                    label.text = status == .authorized ? "Photos authorized" : "Access unavailable"
+                }
+            }
+            return
+        }
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let target = folder.appendingPathComponent("search.json")
         let native = ["bundle": Bundle.main.bundleIdentifier ?? "",

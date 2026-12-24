@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: macos-15-intel
-    timeout-minutes: 48
+    timeout-minutes: 64
     defaults:
       run:
         working-directory: ios/phone
@@ -41,11 +41,22 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node prepare.mjs
           node search-test/prepare-test.mjs
+          if ! ruby -rxcodeproj -e 'puts Xcodeproj::VERSION'; then
+            gem install xcodeproj --version 1.27.0 --no-document --user-install
+          fi
+          ruby search-test/permission-target.rb
       - name: Build PicFinder for the simulator
-        timeout-minutes: 21
+        timeout-minutes: 25
         run: |
           set -eo pipefail
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "id=$DEVICE" -derivedDataPath DerivedData ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build | tail -65
+          xcodebuild -project ios/App/App.xcodeproj -scheme PhotoCheck -configuration Debug -destination "id=$DEVICE" -derivedDataPath DerivedData -disablePackageRepositoryCache ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- build-for-testing | tail -70
+      - name: Confirm the Photos dialog on the disposable simulator
+        timeout-minutes: 10
+        run: |
+          set -eo pipefail
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl addmedia "$DEVICE" ios/App/App/public/test-assets/P{0,1,2,3,4}.jpg
+          xcodebuild -project ios/App/App.xcodeproj -scheme PhotoCheck -configuration Debug -destination "id=$DEVICE" -derivedDataPath DerivedData -parallel-testing-enabled NO -disableAutomaticPackageResolution CODE_SIGN_IDENTITY=- test-without-building | tail -55
       - name: Install PicFinder, import six photos and verify twelve searches
         timeout-minutes: 15
         run: bash search-test/verify.sh
