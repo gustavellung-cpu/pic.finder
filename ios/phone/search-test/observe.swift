@@ -2,6 +2,13 @@
 #if targetEnvironment(simulator)
 extension SceneDelegate {
     func observeTest() {
+        if ProcessInfo.processInfo.arguments.contains("--read-access-status") {
+            let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("authorization.txt")
+            let access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            let value = access == .authorized ? "authorized" : "needs-dialog"
+            try? value.write(to: file, atomically: true, encoding: .utf8)
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("--photo-authorization-check") {
             // Dedicated launch on a clean simulator. The next launch exercises the app's own controls.
             let controller = UIViewController()

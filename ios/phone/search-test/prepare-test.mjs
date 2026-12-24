@@ -41,5 +41,5 @@ const source=readFileSync(delegate,'utf8');
 const hook='window?.makeKeyAndVisible()';
 if(!source.includes(hook)||source.includes('observeTest()'))throw Error('Missing or duplicate scene hook');
 const swift=readFileSync('search-test/observe.swift','utf8');
-writeFileSync(delegate,source.replace('= PicFinderController()', '= ProcessInfo.processInfo.arguments.contains("--photo-authorization-check") ? UIViewController() : PicFinderController()')
+writeFileSync(delegate,source.replace('= PicFinderController()', '= ProcessInfo.processInfo.arguments.contains(where: { $0 == "--photo-authorization-check" || $0 == "--read-access-status" }) ? UIViewController() : PicFinderController()')
   .replace(hook,hook+'\n        observeTest()')+'\n'+swift);
