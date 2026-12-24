@@ -35,7 +35,7 @@ jobs:
           ditto DerivedData/Build/Products/Release-iphoneos/App.app "$app"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.picfinder.ios
           plutil -extract NSPhotoLibraryUsageDescription raw "$app/Info.plist"
-          lipo -verify_arch arm64 "$app/App"
+          lipo "$app/App" -verify_arch arm64
           for name in efficientnet_lite0.tflite efficientdet_lite0.tflite vision_wasm_internal.wasm vision_wasm_internal.js; do
             cmp "www/models/$name" "$app/public/models/$name"
           done
