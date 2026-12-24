@@ -104,7 +104,7 @@ export default function IOSApp(){
    <div className="pf-roll-line">
      <Images size={19} aria-hidden="true"/>
      <div><strong>Kamerarulle</strong>
-       <p>{!connected?'Analysera bilder på din iPhone automatiskt.':paused?'Pausad':(access==='limited'?'Begränsad åtkomst':'Automatisk')+' · '+(stats.done-stats.missed)+' av '+items.length+' klara'}</p>
+       <p>{!connected?'Analysera automatiskt på din iPhone.':paused?'Pausad · bilderna är dolda':(access==='limited'?'Begränsad åtkomst':'Automatisk')+' · '+(stats.done-stats.missed)+' av '+items.length+' klara'}</p>
      </div>
      {!connected?<button type="button" disabled={!!progress} data-connect onClick={()=>void sync(true)}>Aktivera</button>:
        <button type="button" aria-label="Kamerarullens inställningar" aria-expanded={options} onClick={()=>expand(!options)}><Settings2 size={19}/></button>}
@@ -113,7 +113,7 @@ export default function IOSApp(){
    {message&&<p role="status">{message}</p>}
    {!!stats.missed&&<p>{stats.missed} kunde inte läsas. Kontrollera iCloud och försök igen.</p>}
    {connected&&progress&&<p>Håll appen öppen. Analysen fortsätter nästa gång du öppnar den.</p>}
-   {connected&&<div className="pf-roll-buttons">
+   {connected&&(paused||progress||options||!!message||!!stats.missed)&&<div className="pf-roll-buttons">
      <button type="button" data-pause onClick={togglePause}>{paused?'Fortsätt':'Pausa'}</button>
      {!progress&&!paused&&<button type="button" data-refresh onClick={()=>void sync()}>Uppdatera</button>}
    </div>}

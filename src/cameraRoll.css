@@ -10,3 +10,9 @@
 .pf .pf-roll-more label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
 .pf .pf-roll-more input{width:20px;height:20px;accent-color:#7956eb}
 .pf .pf-roll button:active{opacity:.68}
+.pf .pf-roll .pf-roll-line>div{min-width:0}
+.pf .pf-roll .pf-roll-line+button,.pf .pf-roll .pf-roll-buttons+button{margin-top:8px}
+.pf .pf-roll .pf-roll-buttons{display:inline-flex;margin-right:8px}
+.pf.pf-glass[data-welcome=true] .pf-roll~.pf-empty{padding-top:12px}
+.pf.pf-glass .pf-roll~.pf-empty .pf-deck{width:min(54vw,22svh,204px);margin-bottom:3px}
+@media(max-height:740px){.pf.pf-glass .pf-roll~.pf-empty .pf-deck{display:none}}

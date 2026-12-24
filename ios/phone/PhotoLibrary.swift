@@ -112,14 +112,24 @@ final class PhotoLibraryBridge: NSObject, WKScriptMessageHandlerWithReply, WKURL
         let dimensions = CGSize(width: max(1, CGFloat(asset.pixelWidth) * ratio),
                                 height: max(1, CGFloat(asset.pixelHeight) * ratio))
         var delivered = false
-        return images.requestImage(for: asset, targetSize: dimensions, contentMode: .aspectFit, options: options) { image, info in
+        var timer: Timer?
+        let id = images.requestImage(for: asset, targetSize: dimensions, contentMode: .aspectFit, options: options) { image, info in
             if (info?[PHImageResultIsDegradedKey] as? Bool) == true && image != nil { return }
             DispatchQueue.main.async {
                 guard !delivered else { return }
                 delivered = true
+                timer?.invalidate()
+                timer = nil
                 done(image?.jpegData(compressionQuality: 0.88))
             }
         }
+        timer = Timer.scheduledTimer(withTimeInterval: cloud ? 60 : 15, repeats: false) { [weak self] _ in
+            guard !delivered else { return }
+            delivered = true
+            self?.images.cancelImageRequest(id)
+            done(nil)
+        }
+        return id
     }
     // Opaque per-scan URLs allow lazy loading. No originals or file paths cross the bridge.
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {

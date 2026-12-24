@@ -1,0 +1,56 @@
+name: PicFinder unsigned iPhone test package
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/ios-camera-roll]
+    paths: ['.github/workflows/iphone-device.yml','ios/phone/PhotoLibrary.swift','ios/phone/prepare.mjs','src/iOSApp.tsx','src/services/cameraRoll.ts']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios/phone
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the local-only app without the simulator driver
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund --prefix ../..
+          npm ci --ignore-scripts --no-audit --no-fund
+          node prepare.mjs
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build | tail -65
+      - name: Verify the arm64 bundle and package for personal signing
+        run: |
+          set -euo pipefail
+          mkdir Payload
+          app=Payload/PicFinder.app
+          ditto DerivedData/Build/Products/Release-iphoneos/App.app "$app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.picfinder.ios
+          plutil -extract NSPhotoLibraryUsageDescription raw "$app/Info.plist"
+          lipo -verify_arch arm64 "$app/App"
+          for name in efficientnet_lite0.tflite efficientdet_lite0.tflite vision_wasm_internal.wasm vision_wasm_internal.js; do
+            cmp "www/models/$name" "$app/public/models/$name"
+          done
+          test ! -e "$app/public/drive.js"
+          test ! -e "$app/public/test-assets"
+          test ! -e "$app/embedded.mobileprovision"
+          zip -qry PicFinder-unsigned.ipa Payload
+          shasum -a 256 PicFinder-unsigned.ipa > PicFinder-unsigned.sha256
+          cat PicFinder-unsigned.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PicFinder-unsigned-iPhone
+          path: |
+            ios/phone/PicFinder-unsigned.ipa
+            ios/phone/PicFinder-unsigned.sha256
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
