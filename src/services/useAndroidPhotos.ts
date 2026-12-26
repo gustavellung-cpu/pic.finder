@@ -119,12 +119,10 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
     setScope(null);
     setSearching(true);
     try {
-      const documents = await readPhotoDescriptions();
+      const ids = scoped.map(a => a.localIdentifier);
+      const {matches, candidates, indexed} = await requestMatches(query, ids, code.current, signal);
       if (signal.aborted) return;
-      const docs = scoped.map(a => documents.get(a.localIdentifier)).filter((d): d is PhotoDescription => !!d);
-      const {matches, candidates} = await requestMatches(query, docs, code.current, signal);
-      if (signal.aborted) return;
-      setScope({sent: candidates, indexed: docs.length, total: scoped.length});
+      setScope({sent: candidates, indexed, total: scoped.length});
       setOutcome({query, textOnly: false, results: matches.map(m => ({
         id: m.image_id, score: m.relevance_score / 100, lexical: 0,
         semantic: m.relevance_score / 100, matchReasons: [m.match_reason_sv],

@@ -19,6 +19,8 @@ const ctx = await browser.newContext({
 const page = await ctx.newPage();
 page.setDefaultTimeout(7500);
 const errors = [], sent = [], docs = [];
+const workers = [];
+page.on('worker', worker => workers.push(worker.url()));
 page.on('pageerror', e => errors.push(e.message));
 const calls = type => sent.filter(x => x.route === type);
 const button = name => page.getByRole('button', {name, exact: true});
@@ -85,7 +87,8 @@ await ctx.route('**/*', async route => {
   if (action === 'match') {
     if (calls('match').length === 1) await matchingGate.promise;
     if (body.query === 'avbryt') await wait(370);
-    json = body.query === 'inga' ? [] : [
+    json = body.query === 'vintermatch' ? [{image_id: 'photo-499', relevance_score: 97, match_reason_sv: 'ishockey på en isrink'}] :
+      body.query === 'inga' ? [] : [
       {image_id: docs[1].image_id, relevance_score: 83, match_reason_sv: 'två giraffer i solljus vid träden'},
       {image_id: docs[2].image_id, relevance_score: 55, match_reason_sv: 'giraffer inomhus'},
       {image_id: docs[0].image_id, relevance_score: 96, match_reason_sv: 'två giraffer med korsade halsar bland gröna träd'},
@@ -215,6 +218,37 @@ try {
     await page.setViewportSize({width, height});
     await shot('10-size-' + width);
   }
+  await page.setViewportSize({width: 390, height: 844});
+  await page.evaluate(doc => new Promise((ok, fail) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 10;
+    const imageUrl = canvas.toDataURL();
+    const db = indexedDB.open('picfinder_library_db');
+    db.onsuccess = () => {
+      const tx = db.result.transaction(['ai_descriptions', 'user_assets'], 'readwrite');
+      for (let i = 0; i < 500; i++) {
+        const id = 'photo-' + i;
+        const creationDate = new Date(Date.UTC(2020, 0, 1) - i * 86400000).toISOString();
+        tx.objectStore('user_assets').put({localIdentifier: id, title: id, imageUrl, creationDate, status: 'pending', isUserUpload: true});
+        tx.objectStore('ai_descriptions').put({...doc, image_id: id,
+          full_description_sv: i === 499 ? 'Ishockeyspelare på isrink' : 'Träd i parken'});
+      }
+      tx.oncomplete = () => { db.result.close(); ok(); };
+      tx.onabort = fail;
+    };
+  }), docs[1]);
+  await page.reload();
+  await visible('504 av 505 beskrivna');
+  await openAI();
+  await type('vintermatch');
+  await button('Sök').click();
+  await visible('1 träff · AI-sökning');
+  await button('Öppna photo-499').waitFor();
+  const shortlist = calls('match').at(-1).body.descriptions;
+  assert.ok(workers.some(url => url.includes('photoSelection.worker')));
+  assert.equal(shortlist[0].image_id, 'photo-499');
+  assert.ok(shortlist.length <= 128 && Buffer.byteLength(JSON.stringify(shortlist)) <= 192 * 1024);
+  assert.equal(calls('describe').length, 6);
   assert.deepEqual(errors, []);
   console.log('Android browser checks passed. All endpoints mocked. Screenshots in android/build/checks.');
 } catch (e) {

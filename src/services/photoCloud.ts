@@ -1,6 +1,6 @@
 import {computeScaledDimensions} from './libraryStorage';
-import {isPhotoDescription, MAX_EDGE, readPhotoMatches, type PhotoDescription} from './photoDescriptions';
-import {selectPhotoCandidates} from './photoCandidates';
+import {isPhotoDescription, MAX_CANDIDATES, MAX_EDGE, readPhotoMatches, validSearchBody} from './photoDescriptions';
+import {selectFromLibrary, type PhotoSelection} from './photoSelection';
 
 const endpoint = 'https://picfinder-gfiq.onrender.com/v1/photos/';
 export class PhotoError extends Error {
@@ -75,14 +75,49 @@ export async function requestDescription(id: string, source: string, code: strin
   return result;
 }
 
-export async function requestMatches(query: string, docs: PhotoDescription[], code: string, signal: AbortSignal) {
-  if (!docs.length) throw new PhotoError('Analysera bilderna först, eller välj lokal sökning.');
-  const descriptions = selectPhotoCandidates(query, docs);
+async function shortlist(query: string, ids: string[], signal: AbortSignal): Promise<PhotoSelection> {
+  if (ids.length <= MAX_CANDIDATES || typeof Worker === 'undefined') return selectFromLibrary(query, ids);
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL('./photoSelection.worker.ts', import.meta.url), {type: 'module'});
+  } catch {
+    return selectFromLibrary(query, ids);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: () => void = () => {};
+  try {
+    return await new Promise<PhotoSelection>((resolve, reject) => {
+      cancel = () => reject(new DOMException('Avbruten', 'AbortError'));
+      timer = setTimeout(() => reject(new Error('Worker timeout')), 30000);
+      signal.addEventListener('abort', cancel, {once: true});
+      worker.onmessage = ({data}) => {
+        if (data) resolve(data);
+        else reject(new Error('Index unavailable'));
+      };
+      worker.onerror = () => reject(new Error('Worker unavailable'));
+      worker.postMessage({query, ids});
+    });
+  } catch (e) {
+    if (signal.aborted) throw e;
+    // Older Android WebViews may not support module workers.
+    return selectFromLibrary(query, ids);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
+    worker.terminate();
+  }
+}
+
+export async function requestMatches(query: string, ids: string[], code: string, signal: AbortSignal) {
+  const {descriptions, indexed} = await shortlist(query, ids, signal);
+  if (signal.aborted) throw new DOMException('Avbruten', 'AbortError');
+  if (!descriptions.length) throw new PhotoError('Analysera bilderna först, eller välj lokal sökning.');
+  if (!validSearchBody({query, descriptions})) throw new PhotoError('Kontrollera sökfrågan och de sparade beskrivningarna.');
   const raw = await post('match', {query, descriptions}, code, signal);
   try {
     return {
       matches: readPhotoMatches(raw, new Set(descriptions.map(d => d.image_id))),
-      candidates: descriptions.length,
+      candidates: descriptions.length, indexed,
     };
   } catch {
     throw new PhotoError('Söksvaret var ofullständigt. Försök igen.');

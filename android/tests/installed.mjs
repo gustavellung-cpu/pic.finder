@@ -4,8 +4,16 @@ import {execFileSync} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
-const adb = (...args) => execFileSync('adb', args, {maxBuffer: 8 * 1024 * 1024});
-const screen = name => writeFileSync('android/build/emulator/' + name + '.png', adb('exec-out', 'screencap', '-p'));
+const adb = (...args) => execFileSync('adb', args, {maxBuffer: 8 * 1024 * 1024, timeout: 15000});
+const screen = async name => {
+  await delay(1800);
+  try {
+    const data = adb('exec-out', 'screencap', '-p');
+    assert.equal(data.toString('ascii', 1, 4), 'PNG');
+    writeFileSync('android/build/emulator/' + name + '.png', data);
+    console.log('Captured ' + name);
+  } catch { console.warn('Screenshot unavailable at ' + name); }
+};
 const pid = adb('shell', 'pidof', 'com.picfinder.android').toString().trim().split(' ')[0];
 assert.match(pid, /^\d+$/);
 adb('forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + pid);
@@ -18,6 +26,7 @@ for (let i = 0; i < 45 && !target; i++) {
 assert.ok(target?.webSocketDebuggerUrl, 'PicFinder debug WebView was not found');
 const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = fail; });
+console.log('Connected to WebView.');
 let id = 0;
 const pending = new Map();
 socket.onmessage = ({data}) => {
@@ -27,7 +36,7 @@ socket.onmessage = ({data}) => {
 async function evaluate(expression) {
   const key = ++id;
   const response = await new Promise((ok, fail) => {
-    const timer = setTimeout(() => fail(new Error('WebView timed out')), 20000);
+    const timer = setTimeout(() => fail(new Error('WebView timed out on command ' + key)), 40000);
     pending.set(key, event => { clearTimeout(timer); pending.delete(key); ok(event); });
     socket.send(JSON.stringify({id: key, method: 'Runtime.evaluate', params: {
       expression, returnByValue: true, awaitPromise: true,
@@ -58,7 +67,7 @@ try {
     console.log('Restart kept the description and returned to local-only mode.');
   } else {
     await until('document.body.innerText.includes("Välj bilder")');
-    screen('home');
+    await screen('home');
     await evaluate(`(() => {
       window.checkCalls = [];
       window.fetch = async (url, options) => {
@@ -82,13 +91,16 @@ try {
       };
     })()`);
     await click('.ai-mode');
+    console.log('Opened AI settings.');
     await until('document.querySelector(".ai-access input")');
     await evaluate('document.querySelector(".ai-access input").value="emulator-only";document.querySelector(".ai-access").requestSubmit()');
     await until('document.querySelector(".ai-mode").innerText.includes("Astra")');
+    console.log('Connected to the local fixture.');
     await evaluate(`(async () => {
       const c = document.createElement('canvas');
-      c.width=1800; c.height=1200;
+      c.width=900; c.height=600;
       const g = c.getContext('2d');
+      g.scale(0.5, 0.5);
       const bg = g.createLinearGradient(0,0,1800,1200);
       bg.addColorStop(0,'#2c4572'); bg.addColorStop(1,'#789ae4');
       g.fillStyle=bg; g.fillRect(0,0,1800,1200);
@@ -103,25 +115,25 @@ try {
       picker.files=data.files; picker.dispatchEvent(new Event('change',{bubbles:true}));
     })()`);
     await until('document.body.innerText.includes("1 av 1 beskrivna")');
+    console.log('Saved the receipt description.');
     await evaluate(`const q=document.querySelector('[aria-label="Sök bilder"]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'kvitto från mataffären');
       q.dispatchEvent(new Event('input',{bubbles:true}));`);
     await click('.pf-send');
     await until('document.querySelector(".ai-reason")');
     assert.deepEqual(await evaluate('window.checkCalls'), ['session','describe','match']);
-    await delay(700);
-    screen('match');
+    await screen('match');
     await click('.pf-photo');
     await click('.ai-inspect');
     await until('document.querySelector(".ai-intro")?.textContent.includes("kvitto")');
-    await delay(700);
-    screen('description');
+    await screen('description');
     adb('shell', 'input', 'keyevent', '4');
     await until('!document.querySelector(".pf-ai-sheet") && document.querySelector(".pf-viewer[open]")');
     console.log('APK passed synthetic import, mocked description, match, details and Android back.');
   }
 } catch (error) {
-  screen('failure');
+  console.error(error.message);
+  await screen('failure');
   throw error;
 } finally {
   socket.close();

@@ -21,9 +21,9 @@ if [[ ! -w /dev/kvm ]]; then
 fi
 adb start-server
 emulator -avd picfinder_test -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim \
-  -gpu swiftshader_indirect -camera-front none -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+  -gpu swiftshader -feature -Vulkan -cores 2 -memory 3072 -camera-front none -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
 vm=$!
-trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+trap 'tail -20 "$RUNNER_TEMP/emulator.log"; adb emu kill >/dev/null 2>&1 || true' EXIT
 for attempt in {1..120}; do
   if ! kill -0 "$vm"; then tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; fi
   if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then break; fi
@@ -31,6 +31,13 @@ for attempt in {1..120}; do
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
 adb shell input keyevent 82
+adb shell wm size 720x1600
+adb shell wm density 300
+adb shell settings put global animator_duration_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global window_animation_scale 0
+adb shell settings put system screen_off_timeout 600000
+adb shell svc power stayon true
 adb install android/app/build/outputs/apk/debug/app-debug.apk
 mkdir -p android/build/emulator
 adb shell am start -W -n com.picfinder.android/.MainActivity
