@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 const adb = (...args) => execFileSync('adb', args, {maxBuffer: 8 * 1024 * 1024, timeout: 15000});
 async function focused() {
   for (let n = 0; n < 12; n++) {
-    const focus = adb('shell', 'dumpsys', 'window', 'windows').toString().split('\n').find(l => l.includes('mCurrentFocus='));
-    if (focus?.includes('com.picfinder.android/')) return;
+    const lines = adb('shell', 'dumpsys', 'window').toString().split('\n');
+    const focus = lines.find(l => l.includes('mCurrentFocus=')) ?? lines.find(l => l.includes('mFocusedApp='));
+    if (focus?.includes('com.picfinder.android/')) { console.log('Android window is active.'); return; }
     if (n === 0) console.log('Waiting for Android focus', focus);
     if (focus?.includes('Application Not Responding: com.picfinder.android')) throw Error('Application not responding');
     if (focus?.includes('Application Not Responding:') && /nexuslauncher|launcher3/.test(focus)) {
@@ -23,7 +24,11 @@ async function focused() {
     }
     await delay(800);
   }
-  assert.ok(await evaluate('document.hasFocus()'), 'Android is not focused on PicFinder');
+  // An untouched WebView can report document.hasFocus() === false while
+  // the Android activity owns the foreground window.
+  const top = adb('shell', 'dumpsys', 'activity', 'activities').toString().split('\n')
+    .find(line => /(?:ResumedActivity|topResumedActivity).*com\.picfinder\.android\//.test(line));
+  assert.ok(top, 'PicFinder must be the resumed Android activity');
 }
 const screen = async name => {
   await delay(1800);
