@@ -3,9 +3,19 @@
 set -euo pipefail
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 export ANDROID_SERIAL=emulator-5554
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 system_image="system-images;android-35;google_apis;x86_64"
 sdkmanager --install 'emulator' "$system_image" >/dev/null
-echo no | avdmanager create avd -n picfinder_test -k "$system_image" -d pixel_6
+echo no | avdmanager create avd -n picfinder_test -k "$system_image" -d pixel_6 -p "$ANDROID_AVD_HOME/picfinder_test.avd"
+if [[ ! -s "$ANDROID_AVD_HOME/picfinder_test.ini" ]]; then
+  # New command-line tools may put the index under XDG_CONFIG_HOME.
+  test -s "$ANDROID_AVD_HOME/picfinder_test.avd/config.ini"
+  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/picfinder_test.avd" > "$ANDROID_AVD_HOME/picfinder_test.ini"
+fi
+emulator -list-avds | grep -Fx picfinder_test
 if [[ ! -w /dev/kvm ]]; then
   sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 fi
