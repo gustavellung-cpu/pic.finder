@@ -5,6 +5,26 @@ import {writeFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 const adb = (...args) => execFileSync('adb', args, {maxBuffer: 8 * 1024 * 1024, timeout: 15000});
+async function focused() {
+  for (let n = 0; n < 12; n++) {
+    const focus = adb('shell', 'dumpsys', 'window', 'windows').toString().split('\n').find(l => l.includes('mCurrentFocus='));
+    if (focus?.includes('com.picfinder.android/')) return;
+    if (n === 0) console.log('Waiting for Android focus', focus);
+    if (focus?.includes('Application Not Responding: com.picfinder.android')) throw Error('Application not responding');
+    if (focus?.includes('Application Not Responding:') && /nexuslauncher|launcher3/.test(focus)) {
+      // Only an unrelated launcher startup dialog in this disposable emulator.
+      // Leave app failures untouched so they fail the test.
+      const dump = adb('shell', 'uiautomator', 'dump', '/dev/tty').toString();
+      const waitButton = dump.match(/text="Wait"[^>]+resource-id="android:id\/aerr_wait"[^>]+bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+      if (waitButton) {
+        const [,x,y,r,b] = waitButton.map(Number);
+        adb('shell', 'input', 'tap', String((x + r) >> 1), String((y + b) >> 1));
+      }
+    }
+    await delay(800);
+  }
+  assert.ok(await evaluate('document.hasFocus()'), 'Android is not focused on PicFinder');
+}
 const screen = async name => {
   await delay(1800);
   try {
@@ -60,13 +80,14 @@ try {
   await until('document.querySelector(".pf-android .ai-mode") && !document.querySelector(".pf-intro")');
   await delay(450);
   if (process.argv[2] === 'restart') {
-    await until('document.body.innerText.includes("1 av 1 beskrivna") && document.body.innerText.includes("Aktivera AI-sökning")');
+    await until('document.body.innerText.includes("1 bild beskriven") && document.body.innerText.includes("Aktivera AI-sökning")');
     await click('.pf-photo');
     await click('.ai-inspect');
     await until('document.querySelector(".ai-intro")?.textContent.includes("kvitto")');
     console.log('Restart kept the description and returned to local-only mode.');
   } else {
     await until('document.body.innerText.includes("Välj bilder")');
+    await focused();
     await screen('home');
     await evaluate(`(() => {
       window.checkCalls = [];
@@ -114,7 +135,7 @@ try {
       const picker = document.querySelector('input[type=file]');
       picker.files=data.files; picker.dispatchEvent(new Event('change',{bubbles:true}));
     })()`);
-    await until('document.body.innerText.includes("1 av 1 beskrivna")');
+    await until('document.body.innerText.includes("1 bild beskriven")');
     console.log('Saved the receipt description.');
     await evaluate(`const q=document.querySelector('[aria-label="Sök bilder"]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'kvitto från mataffären');
@@ -126,6 +147,7 @@ try {
     await click('.pf-photo');
     await click('.ai-inspect');
     await until('document.querySelector(".ai-intro")?.textContent.includes("kvitto")');
+    await focused();
     await screen('description');
     adb('shell', 'input', 'keyevent', '4');
     await until('!document.querySelector(".pf-ai-sheet") && document.querySelector(".pf-viewer[open]")');

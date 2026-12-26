@@ -7,7 +7,7 @@ export ANDROID_USER_HOME="$HOME/.android"
 export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
-system_image="system-images;android-35;google_apis;x86_64"
+system_image="system-images;android-35;default;x86_64"
 sdkmanager --install 'emulator' "$system_image" >/dev/null
 echo no | avdmanager create avd -n picfinder_test -k "$system_image" -d pixel_6 -p "$ANDROID_AVD_HOME/picfinder_test.avd"
 if [[ ! -s "$ANDROID_AVD_HOME/picfinder_test.ini" ]]; then
@@ -16,6 +16,9 @@ if [[ ! -s "$ANDROID_AVD_HOME/picfinder_test.ini" ]]; then
   printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/picfinder_test.avd" > "$ANDROID_AVD_HOME/picfinder_test.ini"
 fi
 emulator -list-avds | grep -Fx picfinder_test
+# Set the resolution before boot. Resizing the display while the launcher
+# initializes can leave a system ANR dialog on top of a working WebView.
+sed -i -E 's/^hw.lcd.width *=.*/hw.lcd.width=720/;s/^hw.lcd.height *=.*/hw.lcd.height=1600/;s/^hw.lcd.density *=.*/hw.lcd.density=300/' "$ANDROID_AVD_HOME/picfinder_test.avd/config.ini"
 if [[ ! -w /dev/kvm ]]; then
   sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 fi
@@ -31,13 +34,12 @@ for attempt in {1..120}; do
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
 adb shell input keyevent 82
-adb shell wm size 720x1600
-adb shell wm density 300
 adb shell settings put global animator_duration_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global window_animation_scale 0
 adb shell settings put system screen_off_timeout 600000
 adb shell svc power stayon true
+adb shell am wait-for-broadcast-idle
 adb install android/app/build/outputs/apk/debug/app-debug.apk
 mkdir -p android/build/emulator
 adb shell am start -W -n com.picfinder.android/.MainActivity

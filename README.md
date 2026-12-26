@@ -1,5 +1,7 @@
 # PicFinder för mobil och dator
 
+Se [Android-appen och bildsökningen](android/README.md) för APK-bygge, lokal sökning och valfri bildanalys med GPT-6.3 Astra.
+
 ## Kör lokalt i PowerShell
 
 Använd Node.js 24 eller 26 med npm. Kör följande i projektmappen.

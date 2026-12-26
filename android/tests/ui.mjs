@@ -41,6 +41,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const progressGate = Promise.withResolvers();
 const matchingGate = Promise.withResolvers();
 const cancelGate = Promise.withResolvers();
+const deletionGate = Promise.withResolvers();
+const deletionStarted = Promise.withResolvers();
 const names = ['Trädkronor', 'Gröna kullar', 'Vid glaset', 'På savannen', 'Utsikt', 'Kvällsljus'];
 const phrases = [
   'Två giraffer står nära varandra bland gröna träd. Deras långa halsar korsar varandra. Solljuset faller genom lövverket på den fläckiga pälsen.',
@@ -51,7 +53,7 @@ const phrases = [
 ];
 let next = 0;
 const fixture = (id, n) => ({
-  image_id: id, full_description_sv: phrases[n],
+  image_id: id, full_description_sv: phrases[n] ?? 'Testbild som tas bort under analys.',
   full_description_en: n === 0 ? 'Two giraffes cross their necks under a canopy of green leaves.' : 'Test photo ' + n,
   people_and_subjects: n === 0 ? 'Två giraffer med fläckig päls. Den främre lyfter huvudet.' : 'Testmotiv',
   objects_and_details: 'Trädstammar, lövverk och grenar i bakgrunden.',
@@ -82,6 +84,7 @@ await ctx.route('**/*', async route => {
     docs.push(doc);
     if (next === 2) await progressGate.promise;
     if (next === 6) await cancelGate.promise;
+    if (next === 7) { deletionStarted.resolve(); await deletionGate.promise; }
     json = doc;
   }
   if (action === 'match') {
@@ -202,8 +205,17 @@ try {
   await button('Ta bort').click();
   await visible('5 bilder');
   await button('Analysera 1 bild').waitFor();
+  await button('Analysera 1 bild').click();
+  await Promise.race([deletionStarted.promise, wait(7000).then(() => { throw Error('Expected request before delete'); })]);
+  page.once('dialog', d => d.accept());
+  await button('Öppna Kvällsljus').click();
+  await button('Bilddetaljer').click();
+  await button('Ta bort').click();
+  await visible('4 bilder');
+  deletionGate.resolve();
+  await visible('4 av 4 beskrivna');
   await page.reload();
-  await visible('4 av 5 beskrivna');
+  await visible('4 av 4 beskrivna');
   const stored = await page.evaluate(() => new Promise(ok => {
     const db = indexedDB.open('picfinder_library_db');
     db.onsuccess = () => {
@@ -238,7 +250,7 @@ try {
     };
   }), docs[1]);
   await page.reload();
-  await visible('504 av 505 beskrivna');
+  await visible('504 av 504 beskrivna');
   await openAI();
   await type('vintermatch');
   await button('Sök').click();
@@ -248,7 +260,7 @@ try {
   assert.ok(workers.some(url => url.includes('photoSelection.worker')));
   assert.equal(shortlist[0].image_id, 'photo-499');
   assert.ok(shortlist.length <= 128 && Buffer.byteLength(JSON.stringify(shortlist)) <= 192 * 1024);
-  assert.equal(calls('describe').length, 6);
+  assert.equal(calls('describe').length, 7);
   assert.deepEqual(errors, []);
   console.log('Android browser checks passed. All endpoints mocked. Screenshots in android/build/checks.');
 } catch (e) {

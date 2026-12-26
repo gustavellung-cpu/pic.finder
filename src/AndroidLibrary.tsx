@@ -107,7 +107,7 @@ function useAssistant(items: IndexedAsset[]) {
         {progress ? <button className="ai-action" onClick={ai.stopAnalysis}><StopCircle size={17}/>Stoppa</button>
           : active && missing.length > 0 ? <button className="ai-action" disabled={importing || ai.searching}
             onClick={() => void ai.analyze(missing)}><ScanText size={17}/>Analysera {missing.length} {missing.length === 1 ? 'bild' : 'bilder'}</button>
-          : done > 0 ? <span>{done} av {items.length} beskrivna</span> : null}
+          : done > 0 ? <span>{items.length === 1 ? '1 bild beskriven' : done + ' av ' + items.length + ' beskrivna'}</span> : null}
       </div>
       {progress && <div role="status" className="ai-meter">
         <span>Analyserar och beskriver bild {progress.current} av {progress.total}…</span>

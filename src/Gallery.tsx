@@ -148,7 +148,7 @@ export function Gallery(p:Props){
  <main key={title} aria-busy={p.busy}>
  {album&&<button className="pf-back" onClick={()=>{select('');clear()}}><ChevronLeft/>Album</button>}
  <div className="pf-line">
-  <div><h1>{title}</h1><p>{p.progress||p.device.progress||(albums?groups.size+' album':scoped.length+' bilder')}{p.offline&&!p.device.progress?' · Lokal AI':''}{all.length&&!all.some(a=>a.isUserUpload)?' · Exempelbilder':''}</p></div>
+  <div><h1>{title}</h1><p>{p.progress||p.device.progress||(albums?groups.size+' album':scoped.length===1?'1 bild':scoped.length+' bilder')}{p.offline&&!p.device.progress?' · Lokal AI':''}{all.length&&!all.some(a=>a.isUserUpload)?' · Exempelbilder':''}</p></div>
   <div className="pf-actions">
   {albums&&<button className="pf-filter" onClick={()=>review(true)}>Dubbletter{duplicates.length?' · '+duplicates.length:''}</button>}
   {!albums&&<button className="pf-filter" aria-label="Filter och visning" onClick={()=>filters(true)}>{glass?<SlidersHorizontal size={18}/>:<ListFilter size={19}/>}Visa</button>}
