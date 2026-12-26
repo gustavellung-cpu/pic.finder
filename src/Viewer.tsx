@@ -3,9 +3,10 @@ import {ChevronLeft, ChevronRight, Heart, Info, X} from 'lucide-react';
 import type {IndexedAsset} from './services/picfinderEngine';
 
 type Props={photo:IndexedAsset;index:number;count:number;photos?:IndexedAsset[];move:(step:number)=>void;
+  description?:string;showDescription?:()=>void;matchReason?:string;
   favorite:()=>void;details:()=>void;close:()=>void};
 
-export function Viewer({photo,index,count,photos,move,favorite,details,close}:Props){
+export function Viewer({photo,index,count,photos,move,favorite,details,close,description,showDescription,matchReason}:Props){
   const touch=useRef<{x:number;y:number;time:number}|null>(null);
   const stage=useRef<HTMLDivElement>(null);
   function finish(x?:number,y?:number){
@@ -70,7 +71,8 @@ export function Viewer({photo,index,count,photos,move,favorite,details,close}:Pr
         <img src={a.thumbnailUrl||a.imageUrl} alt="" draggable={false}/>
       </button>)}
     </div>}
-    <footer><div><h2>{photo.title}</h2><p>{photo.analysis?.description || 'Foto'}</p></div>
+    <footer><div><h2>{photo.title}</h2><p className={matchReason?'ai-match-full':undefined}>{matchReason || description || photo.analysis?.description || 'Foto'}</p>
+      {showDescription&&<button className="ai-inspect" onClick={showDescription}><img src="./stars.svg" width="21" alt=""/>AI-beskrivning</button>}</div>
       <button className="pf-round" onClick={details} aria-label="Bilddetaljer"><Info/></button></footer>
   </dialog>
 }

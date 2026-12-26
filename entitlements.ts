@@ -112,7 +112,7 @@ export class Entitlements {
     const semantic=path==='/search/semantic';
     const doc=path==='/embed' && body.taskType==='RETRIEVAL_DOCUMENT' && !body.imageBase64 && Array.isArray(body.texts) && body.texts.length===1
       && typeof body.texts[0]==='string' && (samples.has(body.texts[0]) || body.proof===this.proof(body.texts[0]));
-    if(doc || ![ '/search/semantic','/ask-library','/ask-library/stream','/embed' ].includes(path)) return next();
+    if(doc || ![ '/search/semantic','/photos/match','/ask-library','/ask-library/stream','/embed' ].includes(path)) return next();
     const {network,holder}=res.locals;
     const now=Date.now();
     if(res.locals.stripePro===true || this.active(holder,now)) return next();
