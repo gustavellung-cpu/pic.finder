@@ -1,4 +1,5 @@
 import {attachDeviceAnalysis} from './deviceVision';
+import {isPhotoDescription, type PhotoDescription} from './photoDescriptions';
 import type {ImageAnalysis} from './picfinderEngine';
 import {
   DEFAULT_PHOTO_LIBRARIES,
@@ -8,8 +9,9 @@ import {
 } from './picfinderEngine';
 
 const DB_NAME = 'picfinder_library_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_USER_ASSETS = 'user_assets';
+const STORE_DESCRIPTIONS = 'ai_descriptions';
 const STORE_SAMPLE_CACHE = 'sample_cache';
 const STORE_LIBRARIES = 'libraries';
 
@@ -161,6 +163,9 @@ function openLibraryDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_USER_ASSETS)) {
         db.createObjectStore(STORE_USER_ASSETS, { keyPath: 'localIdentifier' });
       }
+      if (!db.objectStoreNames.contains(STORE_DESCRIPTIONS)) {
+        db.createObjectStore(STORE_DESCRIPTIONS, { keyPath: 'image_id' });
+      }
       if (!db.objectStoreNames.contains(STORE_SAMPLE_CACHE)) {
         db.createObjectStore(STORE_SAMPLE_CACHE);
       }
@@ -168,9 +173,63 @@ function openLibraryDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_LIBRARIES, { keyPath: 'id' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB'));
   });
+}
+
+// Kept separate from user_assets so a background detector or an edit cannot
+// overwrite a paid description. Search never needs to load JPEGs from disk.
+export async function readPhotoDescriptions(): Promise<Map<string, PhotoDescription>> {
+  const db = await openLibraryDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_DESCRIPTIONS, 'readonly');
+      const request = tx.objectStore(STORE_DESCRIPTIONS).getAll();
+      tx.oncomplete = () => {
+        const index = new Map<string, PhotoDescription>();
+        for (const doc of request.result) if (isPhotoDescription(doc)) index.set(doc.image_id, doc);
+        resolve(index);
+      };
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+export async function needsPhotoDescription(id: string): Promise<boolean> {
+  const db = await openLibraryDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS], 'readonly');
+      const key = tx.objectStore(STORE_USER_ASSETS).getKey(id);
+      const cached = tx.objectStore(STORE_DESCRIPTIONS).get(id);
+      tx.oncomplete = () => resolve(key.result === id && !isPhotoDescription(cached.result, id));
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+export async function savePhotoDescription(asset: IndexedAsset, doc: PhotoDescription): Promise<boolean> {
+  if (!isPhotoDescription(doc, asset.localIdentifier)) throw new Error('Invalid photo description');
+  const db = await openLibraryDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS], 'readwrite');
+      const photo = tx.objectStore(STORE_USER_ASSETS).get(doc.image_id);
+      let saved = false;
+      photo.onsuccess = () => {
+        // A deletion or replacement during the network call wins.
+        if (photo.result?.imageUrl !== asset.imageUrl) return;
+        tx.objectStore(STORE_DESCRIPTIONS).put(doc);
+        saved = true;
+      };
+      tx.oncomplete = () => resolve(saved);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
 }
 
 function readAllUserAssetsFromDb(db: IDBDatabase): Promise<IndexedAsset[]> {
@@ -255,12 +314,14 @@ export async function deleteUserAssetsFromIndexedDB(ids: string[], strict=false)
   try {
     const db = await openLibraryDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_USER_ASSETS, 'readwrite');
+      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS], 'readwrite');
       const store = tx.objectStore(STORE_USER_ASSETS);
       for (const id of ids) {
         store.delete(id);
+        tx.objectStore(STORE_DESCRIPTIONS).delete(id);
       }
       tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
       tx.onerror = () => reject(tx.error);
     });
     db.close();
@@ -274,8 +335,10 @@ export async function saveUserAssetsToIndexedDB(userAssets: IndexedAsset[]): Pro
   try {
     const db = await openLibraryDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_USER_ASSETS, 'readwrite');
+      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS], 'readwrite');
       const store = tx.objectStore(STORE_USER_ASSETS);
+      // Full library replacement (e.g. restoring a backup) may reuse IDs.
+      tx.objectStore(STORE_DESCRIPTIONS).clear();
       store.clear();
       for (const asset of userAssets) {
         store.put(asset);
@@ -373,10 +436,11 @@ export async function clearIndexedDBLibrary(): Promise<void> {
   try {
     const db = await openLibraryDb();
     await new Promise<void>((resolve, reject) => {
-      const stores = [STORE_USER_ASSETS, STORE_SAMPLE_CACHE];
+      const stores = [STORE_USER_ASSETS, STORE_SAMPLE_CACHE, STORE_DESCRIPTIONS];
       if (db.objectStoreNames.contains(STORE_LIBRARIES)) stores.push(STORE_LIBRARIES);
       const tx = db.transaction(stores, 'readwrite');
       tx.objectStore(STORE_USER_ASSETS).clear();
+      tx.objectStore(STORE_DESCRIPTIONS).clear();
       tx.objectStore(STORE_SAMPLE_CACHE).clear();
       if (stores.includes(STORE_LIBRARIES)) {
         tx.objectStore(STORE_LIBRARIES).clear();

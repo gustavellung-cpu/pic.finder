@@ -1,17 +1,22 @@
 name: Android debug
 on:
   push:
-    branches: [codex/android-gallery, main]
-    paths: ['android/**', 'docs/**', '.github/workflows/android.yml']
+    branches: [codex/android-gallery, codex/android-astra-search, main]
+    paths: ['android/**', 'src/**', 'public/**', 'package*.json', 'build-android.mjs', 'openai.ts', 'server.ts', 'entitlements.ts', 'index.html', 'vite.config.ts', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      - run: npm run lint && npm test && npm run android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,4 +30,13 @@ jobs:
         with:
           name: PicFinder-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+      - name: Test installed Android app with offline fixtures
+        run: bash android/tests/emulator.sh
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-preview
+          path: android/build/emulator/*.png
           retention-days: 7

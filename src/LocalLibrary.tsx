@@ -5,15 +5,20 @@ import {Search,Heart,ImagePlus,Download,Images,X,Trash2,FolderHeart} from 'lucid
 import type {IndexedAsset} from './services/picfinderEngine';
 import {loadLibraryFromIndexedDB,upsertUserAssetsInIndexedDB,deleteUserAssetsFromIndexedDB,serializeLibraryBackup,requestPersistentStorage,optimizeImageFileForLibrary,isSupportedImageFile} from './services/libraryStorage';
 import {DEFAULT_PHOTO_LIBRARIES} from './services/picfinderEngine';
+import type {PhotoAssistant} from './AndroidLibrary';
 
 // Only the installed Pages site should register an offline shell. Render and
 // native packages have different update mechanisms.
 if(location.protocol==='https:' && location.hostname==='gustavellung-cpu.github.io' && 'serviceWorker' in navigator){
   navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});
 }
-export default function LocalLibrary(){
+// Only the Android entry supplies the cloud hook. Pages and iOS continue to
+// bundle a fully local library with no cloud credentials or photo endpoints.
+export function createLocalLibrary(useAssistant: (items: IndexedAsset[]) => PhotoAssistant | undefined){
+ return function LocalLibrary(){
  const [items,set]=useState<IndexedAsset[]>([]);
- const device=useDeviceIndex(items,set,true);
+ const assistant=useAssistant(items);
+ const device=useDeviceIndex(assistant?.missing??items,set,!assistant || (assistant.ready && !assistant.active));
  const [id,open]=useState(''),[light,setLight]=useState(()=>{
   try{return localStorage.getItem('pf-light')==='1'}catch{return false}
  });
@@ -26,7 +31,9 @@ export default function LocalLibrary(){
  useEffect(()=>{loadLibraryFromIndexedDB().then(x=>set(x.userAssets)).catch(()=>announce('Webbläsaren kan inte öppna biblioteket.')).finally(()=>progress(''))},[]);
  const photo=items.find(a=>a.localIdentifier===id);
  async function add(files:File[]){
-  if(busy)return;
+  if(busy || assistant?.progress)return;
+  assistant?.clearSearch();
+  const imported: IndexedAsset[]=[];
   announce(''); void requestPersistentStorage();
   const valid=files.filter(isSupportedImageFile);
   const known=new Set(items.map(a=>a.duplicateGroup).filter(Boolean));
@@ -38,15 +45,16 @@ export default function LocalLibrary(){
     const hash=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
     const duplicateGroup='sha256-'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
     if(known.has(duplicateGroup)){skipped++;continue}
-    const {dataUrl,thumbnailUrl,width,height}=await optimizeImageFileForLibrary(f,1440,0.84);
+    const {dataUrl,thumbnailUrl,width,height}=await optimizeImageFileForLibrary(f,assistant?1536:1440,assistant?0.92:0.84);
     if(!width){const image=new Image();image.src=dataUrl;await image.decode()}
     const date=new Date(f.lastModified||Date.now()).toISOString();
     const a:IndexedAsset={localIdentifier:'user-upload-'+crypto.randomUUID(),imageUrl:dataUrl,thumbnailUrl,width,height,duplicateGroup,
       title:f.name.replace(/\.[^.]+$/,''),libraryId:'default',creationDate:date,modificationDate:date,status:'pending',isUserUpload:true,mediaType:'foto'};
-    await upsertUserAssetsInIndexedDB([a],true);known.add(duplicateGroup);set(old=>[a,...old]);
+    await upsertUserAssetsInIndexedDB([a],true);known.add(duplicateGroup);set(old=>[a,...old]);imported.push(a);
    }catch{failed++}
   }
   progress('');
+  if(assistant?.active && imported.length)void assistant.analyze(imported);
   if(skipped)announce('Redan importerade bilder hoppades över ('+skipped+').');
   if(failed)announce(failed+' bilder kunde inte sparas. Kontrollera filformat och ledigt utrymme.');
  }
@@ -63,10 +71,12 @@ export default function LocalLibrary(){
  }
  const button='cursor-pointer px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-sm font-semibold disabled:opacity-50';
  return <>
- <Gallery local device={device} photos={items} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
-  offline switchMode={()=>{}} aiError={false} search={()=>{}} busy={!!busy} outcome={null}
+ <Gallery local device={device} photos={assistant?.photos??items} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
+  assistant={assistant} offline={!assistant?.active} switchMode={()=>{}} aiError={false} search={()=>{}}
+  busy={!!busy||!!assistant?.searching} outcome={assistant?.outcome??null}
   removeCopies={async ids=>{
     await deleteUserAssetsFromIndexedDB(ids,true);
+    assistant?.removed(ids);
     set(old=>old.filter(a=>!ids.includes(a.localIdentifier)));
     announce('Valda kopior har tagits bort.');
   }}
@@ -88,6 +98,8 @@ export default function LocalLibrary(){
    <span className="text-xs font-normal opacity-80">En beskrivning per rad. Du kan söka på ord från flera rader.</span>
   </label>
  <div className="flex gap-2"><button className={button+' bg-violet-500'}>Spara</button><button type="button" aria-label="Favorit" className={button+' bg-white/10'} onClick={()=>save({...photo,isFavorite:!photo.isFavorite})}><Heart fill={photo.isFavorite?'pink':'none'}/></button>
- <button type="button" className={button+' bg-white/10 ml-auto'} aria-label="Ta bort" onClick={async()=>{if(confirm('Ta bort kopian ur PicFinder?')){try{await deleteUserAssetsFromIndexedDB([id],true)}catch{alert('Kunde inte ta bort bilden.');return}set(items.filter(a=>a!==photo));open('')}}}><Trash2/></button></div></form></div></dialog>}
+ <button type="button" className={button+' bg-white/10 ml-auto'} aria-label="Ta bort" onClick={async()=>{if(confirm('Ta bort kopian ur PicFinder?')){try{await deleteUserAssetsFromIndexedDB([id],true)}catch{alert('Kunde inte ta bort bilden.');return}assistant?.removed([id]);set(old=>old.filter(a=>a.localIdentifier!==id));open('')}}}><Trash2/></button></div></form></div></dialog>}
  </>
+ }
 }
+export default createLocalLibrary(()=>undefined);

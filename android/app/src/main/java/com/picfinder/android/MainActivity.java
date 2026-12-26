@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 public final class MainActivity extends ComponentActivity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String HOME = ORIGIN + "/assets/index.html";
+    private static final String PHOTOS = "https://picfinder-gfiq.onrender.com/v1/photos/";
     private WebView gallery;
     private ValueCallback<Uri[]> pending;
     private String backup;
@@ -77,6 +78,12 @@ public final class MainActivity extends ComponentActivity {
                 if ("data".equals(u.getScheme()) || "blob".equals(u.getScheme())) return null;
                 if ("appassets.androidplatform.net".equals(u.getHost()) && "https".equals(u.getScheme()))
                     return loader.shouldInterceptRequest(u);
+                // Allow only the JSON API and its CORS preflight. Navigation is
+                // still blocked and requests never need third-party cookies.
+                if (!request.isForMainFrame()
+                    && ("POST".equals(request.getMethod()) || "OPTIONS".equals(request.getMethod()))
+                    && ((PHOTOS + "session").equals(u.toString()) || (PHOTOS + "describe").equals(u.toString())
+                        || (PHOTOS + "match").equals(u.toString()))) return null;
                 if ("https".equals(u.getScheme()) && "GET".equals(request.getMethod())
                    && ("cdn.jsdelivr.net".equals(u.getHost()) || "storage.googleapis.com".equals(u.getHost())))
                     return null;

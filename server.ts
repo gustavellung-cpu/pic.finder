@@ -10,6 +10,7 @@ import crypto from 'crypto';
 import Stripe from 'stripe';
 import { rateLimit } from 'express-rate-limit';
 import { normalizeOpenAIKey, OpenAIClient, VISION_MODEL, EMBEDDING_MODEL, indexEffort, searchEffort } from './openai.ts';
+import {photoEndpoint, photoRoutes, validPhotoInput} from './src/services/photoAI.server.ts';
 import {
   blendNormalizedVectors,
   buildAnalyzeCacheKey,
@@ -410,17 +411,36 @@ if (isProd && (ownerEnvPasscode.length < 16 || !access || access.length < 24 || 
   throw new Error('Ange separata OWNER_ADMIN_PASSCODE (minst 16 tecken) och AI_ACCESS_CODE (minst 24).');
 }
 app.use('/api/payments/owner', rateLimit({windowMs:60000,limit:12,skipSuccessfulRequests:true}));
-app.use('/v1', rateLimit({windowMs:60000,limit:180}), (req,res,next)=>{
+const androidOrigin='https://appassets.androidplatform.net';
+app.use('/v1', (req,res,next)=>{
   res.setHeader('Cache-Control','no-store');
+  // WebViewAssetLoader is shared by many apps. Origin is never an identity.
+  // Permit the Android client only on the exact photo protocol, without cookies.
+  if(req.get('origin')===androidOrigin && photoRoutes.includes(req.path)){
+    res.vary('Origin');
+    res.set('Access-Control-Allow-Origin',androidOrigin);
+    if(req.method==='OPTIONS'){
+      if(req.get('Access-Control-Request-Method')!=='POST') return res.sendStatus(403);
+      res.set('Access-Control-Allow-Methods','POST');
+      res.set('Access-Control-Allow-Headers','Content-Type, Authorization');
+      res.set('Access-Control-Max-Age','600');
+      return res.status(204).end();
+    }
+  }
+  next();
+},rateLimit({windowMs:60000,limit:180}), (req,res,next)=>{
   if (req.method==='GET') return next();
   const origin=req.get('origin');
-  if (origin && origin !== (isProd ? process.env.APP_URL : 'http://'+req.get('host')))
+  const photo=photoRoutes.includes(req.path);
+  if (origin && !(photo && origin===androidOrigin) && origin !== (isProd ? process.env.APP_URL : 'http://'+req.get('host')))
     return res.status(403).json({message:'Okänt ursprung'});
   if (!isProd && !['localhost','127.0.0.1'].includes(req.hostname))
     return res.sendStatus(403);
   if (!req.is('application/json')) return res.sendStatus(415);
   const digest=(v:string)=>crypto.createHash('sha256').update(v).digest();
   const validCode=!access || crypto.timingSafeEqual(digest(req.get('Authorization')||''),digest('Bearer '+access));
+  if(photo && (req.method!=='POST' || !access || !validCode))
+    return res.status(401).json({code:'ACCESS_REQUIRED'});
   pro.identity(req,res,()=>void plans.restore(req,res,()=>{
     if(!validCode && !res.locals.stripePro && !pro.active(res.locals.holder))
       return res.status(401).json({message:'Kontrollera åtkomstkoden för AI.'});
@@ -429,9 +449,12 @@ app.use('/v1', rateLimit({windowMs:60000,limit:180}), (req,res,next)=>{
     next();
   }));
 },express.json({limit:'12mb'}), (req,res,next)=>{
+  if(req.method==='POST' && req.path.toLowerCase().startsWith('/photos/') && !validPhotoInput(req.path,req.body))
+    return res.status(400).json({code:'BAD_INPUT'});
   if(req.method!=='POST' || !ai) return next();
   pro.guard(req,res,next);
 });
+app.post(photoRoutes.map(route=>'/v1'+route),photoEndpoint(ai));
 app.use(express.json({limit:'50mb'}));
 app.use(express.urlencoded({extended:true,limit:'50mb'}));
 
@@ -750,6 +773,7 @@ app.get('/v1/health', (_req, res) => {
     endpoints: [
       '/v1/health',
       '/v1/capabilities',
+      ...photoRoutes.map(route=>'/v1'+route),
       '/v1/analyze',
       '/v1/analyze/batch',
       '/v1/embed',

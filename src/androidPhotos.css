@@ -1,0 +1,74 @@
+.pf-android button:disabled{opacity:.5;cursor:default}
+.pf-android .pf-ai{margin:8px 0 0;font-size:13px;color:var(--dim)}
+.pf-android .ai-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.pf-android .ai-row button,.pf-android .ai-inspect{min-height:44px;font-weight:600;letter-spacing:-.01em;gap:6px}
+.pf-android .ai-mode{padding:0 6px;color:var(--glass-blue)}
+.pf-android .ai-mode svg:last-child{opacity:.65}
+.pf-android .ai-action{border:1px solid var(--line);border-radius:24px;padding:0 13px;background:var(--chip);color:var(--accent)}
+.pf-android .ai-meter,.pf-android .ai-wait{margin:9px 0 14px;padding:14px 16px;border:1px solid var(--line);border-radius:19px;
+  background:linear-gradient(112deg,var(--halo),var(--flare));color:var(--ink);font-weight:550;font-size:14px}
+.pf-android .ai-meter progress{margin:12px 0 1px}
+.pf-android .ai-wait{display:flex;align-items:center;gap:12px}
+.pf-android .ai-wait img{width:26px;animation:pf-shimmer .85s ease-in-out infinite alternate}
+.pf-android .ai-error{display:flex;align-items:center;padding:8px 0 8px 12px;gap:10px;background:#fc768015;border-radius:16px;justify-content:space-between;color:var(--ink)}
+.pf-android .ai-error button{height:44px;min-width:44px}
+.pf-android .ai-results{margin-top:13px}
+.pf-android .ai-results .pf-heart{bottom:auto;top:3px;right:3px}
+.pf-android .ai-results .ai-reason{position:absolute;inset:auto 0 0;padding:40px 12px 13px;text-align:left;color:#fff;
+  font-size:13px;letter-spacing:0;font-weight:500;line-height:1.32;text-shadow:0 1px 5px #09091c;
+  background:linear-gradient(transparent,#070a1bd9 40%,#070a1bfa);overflow-wrap:anywhere;pointer-events:none}
+.pf-android .ai-reason strong{font-weight:700;color:#cfccff;display:block;font-size:11.5px;letter-spacing:.015em;margin-bottom:2px}
+.pf-android .ai-results:not(.pf-single) .ai-reason{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-bottom:0;border-bottom:12px solid #070a1bfa}
+.pf-android .ai-results.pf-single .pf-photo{min-height:min(65vw,320px)}
+.pf-android .ai-results.pf-single img{min-height:min(65vw,320px)}
+.pf-android .pf-viewer footer>div{flex:1}
+.pf-android .pf-viewer footer .ai-match-full{white-space:normal;overflow-wrap:anywhere;font-size:14px}
+.pf-android .pf-viewer .ai-inspect{font-size:14px;color:#dabfff;margin-top:3px}
+.pf-android .pf-viewer footer .pf-round{flex:none}
+body:has(.pf-ai-sheet[open]){overflow:hidden}
+.pf-android .pf-ai-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,550px);max-width:100%;
+  max-height:91dvh;background:transparent;color:#f5f6ff;overscroll-behavior:contain;border-radius:32px 32px 0 0;color-scheme:dark;
+  --ink:#f7f8ff;--dim:#bfc8e3;--line:#c1cdff24;--accent:#c8b9ff;--chip:#b7c8ff11}
+.pf-android .pf-ai-sheet::backdrop{background:#01041b8a;backdrop-filter:blur(8px)}
+.pf-android .pf-ai-sheet>div{background:radial-gradient(ellipse 96% 360px at 89% -30px,#463275a6,transparent),linear-gradient(125deg,#17203b,#0d132a 65%);
+  border:1px solid var(--line);border-radius:32px 32px 0 0;padding:0 20px max(26px,env(safe-area-inset-bottom));box-shadow:inset 0 1px #fff2}
+.pf-android .pf-ai-sheet header{display:flex;align-items:center;gap:9px;padding:23px 0 11px;position:relative}
+.pf-android .pf-ai-sheet header:before{content:"";position:absolute;top:10px;left:calc(50% - 19px);width:38px;height:4px;border-radius:3px;background:#b9c9e74d}
+.pf-android .pf-ai-sheet header img{width:29px}
+.pf-android .pf-ai-sheet header h2{flex:1;letter-spacing:-.035em;font-weight:680}
+.pf-android .pf-ai-sheet p{font-size:15px;line-height:1.52;margin:10px 0 15px}
+.pf-android .pf-ai-sheet .ai-model{margin:0 0 12px;color:var(--accent);font-weight:600}
+.pf-android .pf-ai-sheet .pf-add{width:100%;margin-top:10px}
+.pf-android form.ai-access{border:0;background:none;display:grid;gap:6px;box-shadow:none;padding:0;backdrop-filter:none;color:var(--ink);margin-top:20px}
+.pf-android .ai-access label{font-size:14px;font-weight:630}
+.pf-android .ai-access input{display:block;width:100%;padding:14px 15px;background:#0a0c205c;border:1px solid #adbafa55;border-radius:16px;margin:9px 0 3px}
+.pf-android .ai-access input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #ae85ff25}
+.pf-android .ai-access small{color:var(--dim);font-size:13px}
+.pf-android .ai-access p[role=alert]{color:#ffbabe;margin:4px 0}
+.pf-android .ai-stay{color:var(--accent);font-size:14px}
+.pf-android .ai-languages{display:flex;border-radius:23px;padding:3px;gap:4px;background:#070a2057;border:1px solid var(--line)}
+.pf-android .ai-languages button{flex:1;min-height:42px;border-radius:22px;font-size:14px}
+.pf-android .ai-languages button[aria-pressed=true]{background:linear-gradient(125deg,#697dcd59,#8d5ae066);box-shadow:inset 0 1px #fff3}
+.pf-android .pf-ai-sheet .ai-intro{margin:18px 0 15px;color:var(--ink);font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pf-android .pf-ai-sheet dl>div{padding:15px 0;border-top:1px solid var(--line)}
+.pf-android .pf-ai-sheet :is(dt,h3){font-size:14px;font-weight:650;color:var(--accent);margin-bottom:6px}
+.pf-android .pf-ai-sheet dd{font-weight:400;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.pf-android .ai-words{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 20px}
+.pf-android .ai-words li{padding:6px 11px;font-size:13px;border:1px solid var(--line);background:var(--chip);border-radius:18px;overflow-wrap:anywhere;max-width:100%}
+.pf-android .pf-ai-sheet .ai-disclaimer{font-size:13px}
+@media(max-width:850px){
+  .pf-android .ai-results:not(.pf-single){grid-auto-rows:max(185px,54vw)}
+  .pf-android .ai-results.pf-small{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-height:500px){
+  .pf-android .pf-viewer .pf-strip{display:none}
+  .pf-android .pf-viewer footer{margin:3px 10px 6px;padding:4px 14px}
+  .pf-android .pf-viewer footer h2,.pf-android .pf-viewer footer p{display:none}
+  .pf-android .pf-viewer header{padding-block:3px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .pf-android .pf-ai-sheet[open]{animation:pf-sheet .32s cubic-bezier(.15,.83,.29,1.04) both}
+}
+@media(prefers-reduced-motion:reduce){
+  .pf-android .ai-wait img{animation:none}
+}
