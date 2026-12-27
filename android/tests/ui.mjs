@@ -53,13 +53,13 @@ const phrases = [
 ];
 let next = 0;
 const fixture = (id, n) => ({
-  image_id: id, full_description_sv: phrases[n] ?? 'Testbild som tas bort under analys.',
-  full_description_en: n === 0 ? 'Two giraffes cross their necks under a canopy of green leaves.' : 'Test photo ' + n,
-  people_and_subjects: n === 0 ? 'Två giraffer med fläckig päls. Den främre lyfter huvudet.' : 'Testmotiv',
-  objects_and_details: 'Trädstammar, lövverk och grenar i bakgrunden.',
-  setting_and_time: 'Utomhus i dagsljus, med sol och skugga.', category_and_mood: 'Djur och natur, stillsamt',
-  visible_text_ocr: n === 2 ? 'KVITTO 4701' : '',
-  search_keywords: 'djur animals natur nature skugga shade utomhus outdoors ljus light dag day landskap landscape park trees'.split(' '),
+  image_id: id, deep_scene_description_sv: phrases[n] ?? 'Testbild som tas bort under analys.',
+  deep_scene_description_en: n === 0 ? 'Two giraffes cross their necks under a canopy of green leaves.' : 'Test photo ' + n,
+  people_and_appearance: n === 0 ? 'Två giraffer med fläckig päls. Den främre lyfter huvudet.' : 'Testmotiv',
+  foreground_and_background_details: 'Trädstammar, lövverk och grenar i bakgrunden.',
+  place_weather_and_time: 'Utomhus i dagsljus, med sol och skugga.', colors_and_visual_style: 'Djur och natur, stillsamt',
+  all_visible_text_ocr: n === 2 ? 'KVITTO 4701' : '',
+  exhaustive_search_terms: 'djur animals natur nature skugga shade utomhus outdoors ljus light dag day landskap landscape park trees fauna savann safari blommor gräs grass pälsteckning päls fur grenar branches träd djurliv wildlife skog forest'.split(' '),
 });
 const headers = {'access-control-allow-origin': origin, 'access-control-allow-methods': 'POST',
   'access-control-allow-headers': 'authorization,content-type'};
@@ -78,7 +78,7 @@ await ctx.route('**/*', async route => {
   const body = req.postDataJSON();
   sent.push({route: action, body});
   let json = null;
-  if (action === 'session') json = {model: 'gpt-6.3-astra', effort: 'xhigh'};
+  if (action === 'session') json = {model: 'gpt-6.3-astra', mode: 'persistent', v: 2};
   if (action === 'describe') {
     const doc = fixture(body.image_id, next++);
     docs.push(doc);
@@ -90,7 +90,7 @@ await ctx.route('**/*', async route => {
   if (action === 'match') {
     if (calls('match').length === 1) await matchingGate.promise;
     if (body.query === 'avbryt') await wait(370);
-    json = body.query === 'vintermatch' ? [{image_id: 'photo-499', relevance_score: 97, match_reason_sv: 'ishockey på en isrink'}] :
+    json = body.query === 'vintermatch' ? [{image_id: 'photo-2999', relevance_score: 97, match_reason_sv: 'ishockey på en isrink'}] :
       body.query === 'inga' ? [] : [
       {image_id: docs[1].image_id, relevance_score: 83, match_reason_sv: 'två giraffer i solljus vid träden'},
       {image_id: docs[2].image_id, relevance_score: 55, match_reason_sv: 'giraffer inomhus'},
@@ -131,16 +131,16 @@ try {
     files.push({name: name + '.jpg', mimeType: 'image/jpeg', buffer});
   }
   await choose(files.slice(0, 4));
-  await visible('Analyserar och beskriver bild 2 av 4…');
+  await visible('4 bilder i biblioteket · AI förstår bild 2 av 4');
   await shot('03-progress');
   progressGate.resolve();
   await visible('4 av 4 beskrivna');
   assert.equal(calls('describe').length, 4);
   for (const {body} of calls('describe')) {
-    assert.deepEqual(Object.keys(body).sort(), ['image_id', 'jpeg']);
+    assert.deepEqual(Object.keys(body).sort(), ['image_id', 'jpeg', 'mode', 'v']);
     const img = await sharp(Buffer.from(body.jpeg, 'base64')).metadata();
     assert.equal(img.exif, undefined);
-    assert.ok(Math.max(img.width, img.height) <= 1536);
+    assert.ok(Math.max(img.width, img.height) <= 2048);
   }
   await shot('04-gallery');
   await type('två giraffer bland gröna träd');
@@ -162,8 +162,8 @@ try {
   await visible(phrases[0]);
   await shot('08-description');
   await button('English').click();
-  await visible(docs[0].full_description_en);
-  assert.equal(await page.locator('.ai-words li').count(), 16);
+  await visible(docs[0].deep_scene_description_en);
+  assert.equal(await page.locator('.ai-words li').count(), 32);
   await page.evaluate(() => window.picFinderBack());
   await button('Stäng bild').click();
   await type('inga');
@@ -192,20 +192,28 @@ try {
   await button('Öppna Utsikt').waitFor();
   await openAI();
   await button('Analysera 1 bild').click();
+  await button('Starta analys').click();
   await visible('5 av 5 beskrivna');
   assert.equal(calls('describe').length, 5);
   await choose([files[5]]);
-  await visible('Analyserar och beskriver bild 1 av 1…');
-  await button('Stoppa').click();
+  await visible('6 bilder i biblioteket · AI förstår bild 6 av 6');
+  await button('Pausa').click();
   cancelGate.resolve();
-  await button('Analysera 1 bild').waitFor();
+  await visible('6 av 6 beskrivna');
+  page.once('dialog', d => d.accept());
+  await button('Öppna Kvällsljus').click();
+  await button('Bilddetaljer').click();
+  await button('Ta bort').click();
+  await visible('5 av 5 beskrivna');
+  await choose([files[5]]);
+  await button('Återuppta 1 bild').waitFor();
   page.once('dialog', d => d.accept());
   await button('Öppna Trädkronor').click();
   await button('Bilddetaljer').click();
   await button('Ta bort').click();
   await visible('5 bilder');
-  await button('Analysera 1 bild').waitFor();
-  await button('Analysera 1 bild').click();
+  await button('Återuppta 1 bild').click();
+  await button('Starta analys').click();
   await Promise.race([deletionStarted.promise, wait(7000).then(() => { throw Error('Expected request before delete'); })]);
   page.once('dialog', d => d.accept());
   await button('Öppna Kvällsljus').click();
@@ -238,27 +246,27 @@ try {
     const db = indexedDB.open('picfinder_library_db');
     db.onsuccess = () => {
       const tx = db.result.transaction(['ai_descriptions', 'user_assets'], 'readwrite');
-      for (let i = 0; i < 500; i++) {
+      for (let i = 0; i < 3000; i++) {
         const id = 'photo-' + i;
         const creationDate = new Date(Date.UTC(2020, 0, 1) - i * 86400000).toISOString();
         tx.objectStore('user_assets').put({localIdentifier: id, title: id, imageUrl, creationDate, status: 'pending', isUserUpload: true});
         tx.objectStore('ai_descriptions').put({...doc, image_id: id,
-          full_description_sv: i === 499 ? 'Ishockeyspelare på isrink' : 'Träd i parken'});
+          deep_scene_description_sv: i === 2999 ? 'Ishockeyspelare på isrink' : 'Träd i parken'});
       }
       tx.oncomplete = () => { db.result.close(); ok(); };
       tx.onabort = fail;
     };
   }), docs[1]);
   await page.reload();
-  await visible('504 av 504 beskrivna');
+  await visible('3004 av 3004 beskrivna');
   await openAI();
   await type('vintermatch');
   await button('Sök').click();
   await visible('1 träff · AI-sökning');
-  await button('Öppna photo-499').waitFor();
+  await button('Öppna photo-2999').waitFor();
   const shortlist = calls('match').at(-1).body.descriptions;
   assert.ok(workers.some(url => url.includes('photoSelection.worker')));
-  assert.equal(shortlist[0].image_id, 'photo-499');
+  assert.equal(shortlist[0].image_id, 'photo-2999');
   assert.ok(shortlist.length <= 128 && Buffer.byteLength(JSON.stringify(shortlist)) <= 192 * 1024);
   assert.equal(calls('describe').length, 7);
   assert.deepEqual(errors, []);

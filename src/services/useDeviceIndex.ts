@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react';
 import {attachDeviceAnalysis, needsDeviceIndex} from './deviceVision';
 import {saveDeviceAnalysis} from './libraryStorage';
+import {photoData} from './photoStore';
 import type {IndexedAsset, ImageAnalysis} from './picfinderEngine';
 
 type Response={analysis?:ImageAnalysis; colorOnly:boolean; error?:boolean};
@@ -51,7 +52,9 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
           if(index===0)waiting=setTimeout(()=>{
             if(generation.current===batch)setProgress('Förbereder lokal AI · första hämtningen är ca 25 MB');
           },4500);
-          const source=a.thumbnailUrl||a.imageUrl;
+          const source=await photoData(a.thumbnailUrl||a.imageUrl).catch(()=>'');
+          if(!source){incomplete=true;continue}
+          if(generation.current!==batch)return;
           let result:Response;
           if(!runner){
             const vision=await import('./localVision');

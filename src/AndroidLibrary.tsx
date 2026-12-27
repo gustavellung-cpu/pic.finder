@@ -1,9 +1,10 @@
-import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {ChevronRight, CloudOff, ScanText, Sparkles, StopCircle, X} from 'lucide-react';
+import {useEffect, useRef, useState, type ReactNode, type Dispatch, type SetStateAction} from 'react';
+import {ChevronRight, CloudOff, Images, Pause, RefreshCw, ScanText, Sparkles, X} from 'lucide-react';
 import {createLocalLibrary} from './LocalLibrary';
 import {useAndroidPhotos, type AndroidPhotos} from './services/useAndroidPhotos';
 import {PhotoError} from './services/photoCloud';
-import type {PhotoDescription} from './services/photoDescriptions';
+import {summary, type AstraMode, type LegacyDescription} from './services/photoDescriptions';
+import {usePhotoSync} from './services/usePhotoSync';
 import type {IndexedAsset} from './services/picfinderEngine';
 import './androidPhotos.css';
 
@@ -29,12 +30,17 @@ function Access({ai, close}: {ai: AndroidPhotos; close: () => void}) {
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [mode, choose] = useState<AstraMode>(ai.mode);
   useEffect(() => () => request.current?.abort(), []);
   return <Sheet title="AI-sökning" close={close}>
-    <p className="ai-model">GPT-6.3 Astra · xhigh</p>
-    <p>Nya bilder beskrivs automatiskt på svenska och engelska. Beskrivningarna sparas på din telefon.</p>
-    <p>PicFinders server skickar en förminskad kopia av varje ny bild till OpenAI. Vid sökning skickas frågan och sparade AI-texter, även läsbar text från bilderna.</p>
-    <p>Analys och sökning kan kosta API-krediter. Valet gäller tills du stänger av AI eller startar om appen.</p>
+    <p className="ai-model">GPT-6.3 Astra · {mode === 'persistent' ? 'Persistent' : 'xhigh'}</p>
+    {!ai.active && <div className="ai-languages" role="group" aria-label="Analysläge">
+      <button aria-pressed={mode === 'persistent'} onClick={() => choose('persistent')}>Persistent</button>
+      <button aria-pressed={mode === 'xhigh'} onClick={() => choose('xhigh')}>xhigh</button>
+    </div>}
+    <p>Bilder du väljer manuellt under sessionen skickas automatiskt till OpenAI via PicFinder. Synkade bilder kräver ett separat val.</p>
+    <p>OpenAI får en bildkopia utan kameradata. Vid sökning skickas frågan och utvalda beskrivningar inklusive läsbar text. OpenAI lagrar jobben tillfälligt. Svaren sparas på telefonen.</p>
+    <p>Analys och sökning kostar API-krediter. {mode === 'persistent' ? 'Persistent kan arbeta i upp till 24 timmar per jobb.' : 'xhigh använder en fast analysnivå.'}</p>
     {ai.active ? <button className="pf-add" onClick={() => {ai.disconnect(); close();}}><CloudOff size={18}/>Byt till lokal sökning</button> :
       <form className="ai-access" onSubmit={async e => {
         e.preventDefault();
@@ -45,7 +51,7 @@ function Access({ai, close}: {ai: AndroidPhotos; close: () => void}) {
         setBusy(true);
         setError('');
         try {
-          await ai.connect(code, controller.signal);
+          await ai.connect(code, controller.signal, mode);
           if (!controller.signal.aborted) close();
         } catch (e) {
           if (!controller.signal.aborted) setError(e instanceof PhotoError ? e.message : 'Kunde inte ansluta.');
@@ -66,13 +72,13 @@ function Access({ai, close}: {ai: AndroidPhotos; close: () => void}) {
   </Sheet>;
 }
 
-function Description({doc, close}: {doc: PhotoDescription; close: () => void}) {
+function Description({doc, close}: {doc: LegacyDescription; close: () => void}) {
   const [english, setEnglish] = useState(false);
   const sections = [
     ['Personer och djur', doc.people_and_subjects],
-    ['Föremål och detaljer', doc.objects_and_details],
-    ['Plats och tid', doc.setting_and_time],
-    ['Kategori och stämning', doc.category_and_mood],
+    ['Förgrund och bakgrund', doc.objects_and_details],
+    ['Plats, väder och tid', doc.setting_and_time],
+    ['Färger, stil och stämning', doc.category_and_mood],
     ['Text i bilden', doc.visible_text_ocr || 'Ingen läsbar text hittades.'],
   ];
   return <Sheet title="AI-beskrivning" close={close}>
@@ -90,28 +96,69 @@ function Description({doc, close}: {doc: PhotoDescription; close: () => void}) {
   </Sheet>;
 }
 
-function useAssistant(items: IndexedAsset[]) {
+function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<IndexedAsset[]>>, loaded: boolean) {
   const ai = useAndroidPhotos(items);
+  const library = usePhotoSync(setItems, loaded);
   const [panel, setPanel] = useState('');
   const doc = ai.index.get(panel);
   const close = () => setPanel('');
   const settings = () => setPanel('access');
   const {active, progress, missing, scope} = ai;
   const done = items.length - missing.length;
+  const synced = library.cursor?.phase === 'complete';
+  const canResume = library.cursor?.phase === 'paused' && library.access !== 'denied';
+  const allow = () => library.available ? void library.authorize() : setPanel('library');
+  const libraryControls = (pick: () => void, folder: () => void) =>
+    <Sheet title="Bildbibliotek" close={close}>
+      <p className="ai-model">{!library.available ? 'Välj bilder i webbläsaren' :
+        library.access === 'full' ? 'Alla bilder är tillåtna' : library.access === 'partial' ? 'Bara valda bilder är tillåtna' : 'Ingen åtkomst till galleriet'}</p>
+      <p>PicFinder sparar lokala kopior på telefonen. Nya bilder synkas när du öppnar appen. Du kan ändra åtkomst i Android. Sparade kopior finns kvar tills du tar bort dem.</p>
+      <p>Synkningen är gratis. Du väljer separat om du vill skicka synkade bilder till OpenAI.</p>
+      {library.available && <>
+        {library.access !== 'denied' && <button className="pf-add" disabled={library.busy} onClick={() => {
+          close(); void library.refresh();
+        }}><RefreshCw size={18}/>Synka nya bilder</button>}
+        {library.access !== 'full' && <button className="pf-add" disabled={library.busy} onClick={() => {close(); allow();}}>
+          <Images size={18}/>Tillåt alla bilder</button>}
+        <button className="ai-stay" onClick={() => {close(); void library.settings();}}>Öppna Androids behörigheter</button>
+      </>}
+      <button className="ai-stay" onClick={() => {close(); pick();}}>Välj enskilda bilder</button>
+      {!library.available && <button className="ai-stay" onClick={folder}>Välj en mapp</button>}
+    </Sheet>;
+  function primary() {
+    if (library.busy || canResume) return null;
+    return <><button className="pf-add pf-all-photos" disabled={!loaded}
+      onClick={library.access === 'full' ? () => void library.refresh() : allow}>
+      <Images size={20}/>{library.access === 'full' ? 'Synka nya bilder' : 'Tillåt alla bilder'}</button>
+      <p className="pf-local-hint">{library.available ? 'Sparas på telefonen. Molnanalys väljs separat.' : 'Välj flera bilder eller en mapp.'}</p></>;
+  }
   function controls(importing: boolean) {
     return <div className="pf-ai">
+      {!!items.length && !synced && !library.busy && !canResume && primary()}
+      {library.busy && <div className="ai-meter ai-scan" role="status">
+        <div className="ai-row"><span>{library.cursor?.total ? 'Synkar ' + library.cursor.scanned + ' av ' + library.cursor.total : 'Läser bildbiblioteket…'}</span>
+          <button onClick={library.pause}><Pause size={15}/>Pausa synk</button></div>
+        <progress className="pf-progress" aria-label="Synkar bibliotek" max={library.cursor?.total || 1} value={library.cursor?.scanned || 0}/>
+      </div>}
+      {canResume && !library.busy && <button className="ai-action" onClick={() => void library.resume()}>Fortsätt synka · {library.cursor?.scanned} av {library.cursor?.total}</button>}
+      {library.error && <p role="alert">{library.error} <button className="ai-mode" onClick={() => setPanel('library')}>Bildåtkomst</button></p>}
+      {!library.busy && synced && !!library.cursor?.failed && <p>{library.cursor.failed} bilder gick inte att läsa. Synka igen för att försöka på nytt.</p>}
+      {library.access === 'partial' && !library.busy && <button className="ai-mode" onClick={() => setPanel('library')}>Bara valda bilder · Ändra åtkomst</button>}
       <div className="ai-row">
         <button className="ai-mode" onClick={settings} aria-label="Inställningar för AI-sökning">
           <Sparkles size={16}/>{active ? 'Astra' : 'Aktivera AI-sökning'}<ChevronRight size={15}/>
         </button>
-        {progress ? <button className="ai-action" onClick={ai.stopAnalysis}><StopCircle size={17}/>Stoppa</button>
-          : active && missing.length > 0 ? <button className="ai-action" disabled={importing || ai.searching}
-            onClick={() => void ai.analyze(missing)}><ScanText size={17}/>Analysera {missing.length} {missing.length === 1 ? 'bild' : 'bilder'}</button>
+        {progress ? <button className="ai-action" disabled={ai.paused} onClick={ai.stopAnalysis}><Pause size={17}/>{ai.paused ? 'Pausar…' : 'Pausa'}</button>
+          : active && missing.length > 0 ? <button className="ai-action" disabled={importing}
+            onClick={() => setPanel('analyze')}><ScanText size={17}/>{ai.paused || ai.waiting ? 'Återuppta' : 'Analysera'} {missing.length} {missing.length === 1 ? 'bild' : 'bilder'}</button>
           : done > 0 ? <span>{items.length === 1 ? '1 bild beskriven' : done + ' av ' + items.length + ' beskrivna'}</span> : null}
+        {!!items.length && synced && !library.busy && <button className="ai-mode" onClick={() => setPanel('library')}><RefreshCw size={15}/>Synka</button>}
       </div>
+      {!progress && !!missing.length && (ai.paused || ai.waiting > 0 || ai.review > 0) && <p role="status">AI pausad · {done} av {items.length} klara. {active ? 'Fortsätt när du vill.' : 'Aktivera AI för att fortsätta.'}</p>}
       {progress && <div role="status" className="ai-meter">
-        <span>Analyserar och beskriver bild {progress.current} av {progress.total}…</span>
-        <progress className="pf-progress" aria-label="AI-beskrivningar" max={progress.total} value={progress.current - 1}/>
+        <span>{items.length} {items.length === 1 ? 'bild' : 'bilder'} i biblioteket · {ai.paused ? 'Slutför pågående jobb' : 'AI förstår bild ' + Math.min(done + 1, items.length) + ' av ' + items.length}</span>
+        <progress className="pf-progress" aria-label="AI-beskrivningar" max={items.length || 1} value={done}/>
+        {done > 0 && <small>Du kan redan söka bland {done} klara bilder.</small>}
       </div>}
       {ai.searching && <div role="status" className="ai-wait"><img src="./stars.svg" alt=""/>Astra jämför dina bilder…</div>}
       {scope && scope.sent < scope.total && <p>AI jämförde {scope.sent} av {scope.total} bilder.{scope.sent < scope.indexed ? ' De mest relevanta valdes ut lokalt.' : ''}{scope.indexed < scope.total ? ' Några saknar beskrivning.' : ''}</p>}
@@ -119,8 +166,18 @@ function useAssistant(items: IndexedAsset[]) {
         <button aria-label="Dölj meddelande" onClick={ai.dismiss}><X size={18}/></button></div>}
     </div>;
   }
-  return {...ai, controls, settings, close, panel, inspect: setPanel,
-    sheet: panel === 'access' ? <Access ai={ai} close={close}/> : doc ? <Description key={doc.image_id} doc={doc} close={close}/> : null};
+  return {...ai, controls, settings, close, panel, inspect: setPanel, primary, libraryControls, library, summary,
+    librarySettings: () => setPanel('library'),
+    sheet: panel === 'access' ? <Access ai={ai} close={close}/> :
+      panel === 'analyze' ? <Sheet title="Analysera bilder" close={close}>
+        <p className="ai-model">GPT-6.3 Astra · {ai.mode === 'persistent' ? 'Persistent' : 'xhigh'}</p>
+        <p>{missing.length} bilder saknar beskrivning. Upp till {Math.max(0, missing.length - ai.waiting)} bildkopior skickas till OpenAI via PicFinder. Varje analys kostar API-krediter. Ett stort bibliotek kan bli dyrt.</p>
+        {!!ai.waiting && <p>{ai.waiting} påbörjade jobb hämtas med sparade kvitton.</p>}
+        {!!ai.review && <p>För {ai.review} bilder saknas ett giltigt svar. Ett nytt försök kan kosta krediter igen.</p>}
+        <p>Två bilder bearbetas i taget. Vid paus slutförs redan skickade jobb. Öppna appen igen och aktivera AI för att fortsätta efter en omstart.</p>
+        <button className="pf-add" disabled={!active || !missing.length} onClick={() => {close(); void ai.analyze(missing, true);}}>Starta analys</button>
+        <button className="ai-stay" onClick={close}>Avbryt</button>
+      </Sheet> : doc ? <Description key={doc.image_id} doc={summary(doc)} close={close}/> : null};
 }
 
 export type PhotoAssistant = ReturnType<typeof useAssistant>;

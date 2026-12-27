@@ -27,6 +27,7 @@ public final class MainActivity extends ComponentActivity {
     private WebView gallery;
     private ValueCallback<Uri[]> pending;
     private String backup;
+    private PhotoLibraryBridge library;
 
     private final ActivityResultLauncher<PickVisualMediaRequest> picker =
         registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(100), uris -> {
@@ -69,6 +70,7 @@ public final class MainActivity extends ComponentActivity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
@@ -83,7 +85,7 @@ public final class MainActivity extends ComponentActivity {
                 if (!request.isForMainFrame()
                     && ("POST".equals(request.getMethod()) || "OPTIONS".equals(request.getMethod()))
                     && ((PHOTOS + "session").equals(u.toString()) || (PHOTOS + "describe").equals(u.toString())
-                        || (PHOTOS + "match").equals(u.toString()))) return null;
+                        || (PHOTOS + "result").equals(u.toString()) || (PHOTOS + "match").equals(u.toString()))) return null;
                 if ("https".equals(u.getScheme()) && "GET".equals(request.getMethod())
                    && ("cdn.jsdelivr.net".equals(u.getHost()) || "storage.googleapis.com".equals(u.getHost())))
                     return null;
@@ -103,6 +105,12 @@ public final class MainActivity extends ComponentActivity {
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            library = new PhotoLibraryBridge(this);
+            WebViewCompat.addWebMessageListener(gallery, "PicFinderPhotos", Collections.singleton(ORIGIN),
+                (view, message, origin, mainFrame, reply) -> {
+                    if (mainFrame && HOME.equals(view.getUrl()) && ORIGIN.equals(origin.toString()))
+                        library.receive(message.getData(), reply);
+                });
             WebViewCompat.addWebMessageListener(gallery, "PicFinderExport", Collections.singleton(ORIGIN),
                 (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || backup != null || !HOME.equals(view.getUrl())) return;
@@ -132,6 +140,7 @@ public final class MainActivity extends ComponentActivity {
     @Override protected void onDestroy() {
         if (pending != null) pending.onReceiveValue(null);
         pending = null;
+        if (library != null) library.close();
         gallery.destroy();
         super.onDestroy();
     }

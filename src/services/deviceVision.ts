@@ -100,7 +100,7 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
 
 export function needsDeviceIndex(a:IndexedAsset) {
   return !!a.isUserUpload && (!a.analysis || a.analysisModel===COLOR_MODEL || legacyModels.has(a.analysisModel||'')) &&
-    /^data:image\/(?:jpeg|png|webp|avif|gif);base64,/i.test(a.thumbnailUrl || a.imageUrl);
+    /^(?:data:image\/(?:jpeg|png|webp|avif|gif);base64,|pf-blob:thumb:)/i.test(a.thumbnailUrl || a.imageUrl);
 }
 
 export function attachDeviceAnalysis(a:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean):IndexedAsset {

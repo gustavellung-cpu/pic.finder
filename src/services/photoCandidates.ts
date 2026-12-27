@@ -1,6 +1,6 @@
 import {expandSwedishQueryToken, extractWords, parseSearchQuery} from './picfinderEngine';
 import {equivalents, subjectTerms} from './photoVocabulary';
-import {MAX_CANDIDATES, MAX_INDEX_BYTES, type PhotoDescription} from './photoDescriptions';
+import {MAX_CANDIDATES, MAX_INDEX_BYTES, summary, type PhotoDescription} from './photoDescriptions';
 
 // Contextual associations only influence the shortlist. They are never
 // evidence for a final hit or a reason to reject the other photos.
@@ -14,6 +14,15 @@ for (const group of [
   'mataffär matbutik livsmedelsbutik livsmedel supermarket grocery groceries ica coop willys',
   'skogsväg skog skogen grusväg skogsbilväg forest woodland woods',
   'delvis skymd beskuren bildkant partly partially occluded cropped',
+  'bakgrund bakgrunden bakom background behind distant',
+  'förgrund förgrunden framför foreground front',
+  'keps kepsen baseballkeps cap baseballcap',
+  'havet hav havet kust kusten ocean sea coast seaside',
+  'kväll kvällen kvällsljus skymning dusk evening twilight',
+  'skridskor skridsko skridskorna skates skate isskridskor hockeyskridskor',
+  'stämning atmosfär mood atmosphere',
+  'fridfull stillsam lugn rofylld peaceful calm tranquil serene',
+  'vänner vännerna kompisar kompisarna sällskap friends group',
 ]) {
   const [key, ...words] = group.split(' ');
   for (const word of [key, ...words]) related.set(word, key);
@@ -31,7 +40,8 @@ function concepts(word: string) {
   }
   return [...forms];
 }
-export function descriptionBody(doc: PhotoDescription) {
+export function descriptionBody(document: PhotoDescription) {
+  const doc = summary(document);
   return [doc.full_description_sv, doc.full_description_en, doc.people_and_subjects,
     doc.objects_and_details, doc.setting_and_time, doc.category_and_mood, ...doc.search_keywords].join(' ');
 }
@@ -40,7 +50,7 @@ function ranker(query: string) {
   const terms = [...new Set(extractWords(positiveQuery).filter(w => !filler.has(w)))].map(concepts);
   const negatives = excludedTerms.map(concepts);
   return (doc: PhotoDescription) => {
-    const text = (descriptionBody(doc) + ' ' + doc.visible_text_ocr).toLowerCase().normalize('NFC');
+    const text = (descriptionBody(doc) + ' ' + summary(doc).visible_text_ocr).toLowerCase().normalize('NFC');
     const words = new Set(extractWords(text));
     const forms = new Set([...words].flatMap(concepts));
     let score = 0;

@@ -1,3 +1,4 @@
+import {StoredPhoto} from './StoredPhoto';
 import {useEffect,useRef} from 'react';
 import {ChevronLeft, ChevronRight, Heart, Info, X} from 'lucide-react';
 import type {IndexedAsset} from './services/picfinderEngine';
@@ -39,7 +40,7 @@ export function Viewer({photo,index,count,photos,move,favorite,details,close,des
   return <dialog ref={dialog} className="pf-viewer" aria-label="Bildvisning"
     onCancel={e=>{e.preventDefault();close()}}
     onKeyDown={e=>{if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)}}>
-    {photos && <img className="pf-ambient" src={photo.thumbnailUrl||photo.imageUrl} alt=""/>}
+    {photos && <StoredPhoto className="pf-ambient" src={photo.thumbnailUrl||photo.imageUrl} alt=""/>}
     <header>
       <button className="pf-round" aria-label="Stäng bild" onClick={close}><X/></button>
       <span aria-live="polite">{index+1} av {count}</span>
@@ -60,7 +61,7 @@ export function Viewer({photo,index,count,photos,move,favorite,details,close,des
       }}
       onTouchEnd={e=>finish(e.changedTouches[0]?.clientX,e.changedTouches[0]?.clientY)}
       onTouchCancel={()=>finish()}>
-      <img key={photo.localIdentifier} src={photo.imageUrl} alt={photo.title} draggable={false}/>
+      <StoredPhoto key={photo.localIdentifier} src={photo.imageUrl} alt={photo.title} draggable={false}/>
       <button aria-label="Föregående bild" disabled={!index} onClick={()=>move(-1)}><ChevronLeft/></button>
       <button aria-label="Nästa bild" disabled={index>=count-1} onClick={()=>move(1)}><ChevronRight/></button>
     </div>
@@ -68,7 +69,7 @@ export function Viewer({photo,index,count,photos,move,favorite,details,close,des
       {photos.slice(start,start+9).map((a,i)=><button key={a.localIdentifier}
         aria-current={start+i===index?'true':undefined} aria-label={'Visa bild '+(start+i+1)+' av '+count}
         onClick={()=>move(start+i-index)}>
-        <img src={a.thumbnailUrl||a.imageUrl} alt="" draggable={false}/>
+        <StoredPhoto src={a.thumbnailUrl||a.imageUrl} alt="" draggable={false}/>
       </button>)}
     </div>}
     <footer><div><h2>{photo.title}</h2><p className={matchReason?'ai-match-full':undefined}>{matchReason || description || photo.analysis?.description || 'Foto'}</p>

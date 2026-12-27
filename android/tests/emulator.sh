@@ -47,3 +47,19 @@ node android/tests/installed.mjs
 adb shell am force-stop com.picfinder.android
 adb shell am start -W -n com.picfinder.android/.MainActivity
 node android/tests/installed.mjs restart
+adb shell am force-stop com.picfinder.android
+# Only our disposable emulator receives these local fixtures.
+node --input-type=module -e "import sharp from 'sharp'; await sharp({create:{width:2600,height:1800,channels:3,background:'#3455a3'}}).withMetadata().jpeg().toFile('android/build/test-photo.jpg')"
+adb shell mkdir -p /sdcard/Pictures
+for name in PicFinderTestA PicFinderTestB; do
+  adb push android/build/test-photo.jpg "/sdcard/Pictures/$name.jpg"
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$name.jpg"
+done
+adb shell am wait-for-broadcast-idle
+adb shell am start -W -n com.picfinder.android/.MainActivity
+node android/tests/installed.mjs media
+adb shell am force-stop com.picfinder.android
+adb shell pm revoke com.picfinder.android android.permission.READ_MEDIA_IMAGES
+adb shell pm revoke com.picfinder.android android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+adb shell am start -W -n com.picfinder.android/.MainActivity
+node android/tests/installed.mjs revoked

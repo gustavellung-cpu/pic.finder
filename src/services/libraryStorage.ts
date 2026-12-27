@@ -9,7 +9,8 @@ import {
 } from './picfinderEngine';
 
 const DB_NAME = 'picfinder_library_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
+const ANDROID_STORES = ['photo_bytes', 'photo_sources', 'photo_queue', 'photo_state'];
 const STORE_USER_ASSETS = 'user_assets';
 const STORE_DESCRIPTIONS = 'ai_descriptions';
 const STORE_SAMPLE_CACHE = 'sample_cache';
@@ -151,7 +152,7 @@ export function sampleDiverseAssetsForAlbums(
   return result;
 }
 
-function openLibraryDb(): Promise<IDBDatabase> {
+export function openLibraryDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB is unavailable'));
@@ -163,6 +164,13 @@ function openLibraryDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_USER_ASSETS)) {
         db.createObjectStore(STORE_USER_ASSETS, { keyPath: 'localIdentifier' });
       }
+      const assets = req.transaction!.objectStore(STORE_USER_ASSETS);
+      if (!assets.indexNames.contains('by_hash')) assets.createIndex('by_hash', 'duplicateGroup');
+      for (const name of ANDROID_STORES) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+      }
+      const sources = req.transaction!.objectStore('photo_sources');
+      if (!sources.indexNames.contains('by_photo')) sources.createIndex('by_photo', 'id');
       if (!db.objectStoreNames.contains(STORE_DESCRIPTIONS)) {
         db.createObjectStore(STORE_DESCRIPTIONS, { keyPath: 'image_id' });
       }
@@ -217,13 +225,14 @@ export async function savePhotoDescription(asset: IndexedAsset, doc: PhotoDescri
   const db = await openLibraryDb();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS], 'readwrite');
+      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS, 'photo_queue'], 'readwrite');
       const photo = tx.objectStore(STORE_USER_ASSETS).get(doc.image_id);
       let saved = false;
       photo.onsuccess = () => {
         // A deletion or replacement during the network call wins.
         if (photo.result?.imageUrl !== asset.imageUrl) return;
         tx.objectStore(STORE_DESCRIPTIONS).put(doc);
+        tx.objectStore('photo_queue').delete(doc.image_id);
         saved = true;
       };
       tx.oncomplete = () => resolve(saved);
@@ -314,11 +323,20 @@ export async function deleteUserAssetsFromIndexedDB(ids: string[], strict=false)
   try {
     const db = await openLibraryDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS], 'readwrite');
+      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS, ...ANDROID_STORES], 'readwrite');
       const store = tx.objectStore(STORE_USER_ASSETS);
       for (const id of ids) {
         store.delete(id);
         tx.objectStore(STORE_DESCRIPTIONS).delete(id);
+        tx.objectStore('photo_queue').delete(id);
+        tx.objectStore('photo_bytes').delete('pf-blob:full:' + id);
+        tx.objectStore('photo_bytes').delete('pf-blob:thumb:' + id);
+        // Keep only the source revision so the next automatic sync respects a removal.
+        const scan = tx.objectStore('photo_sources').index('by_photo').openCursor(id);
+        scan.onsuccess = () => {
+          const c = scan.result;
+          if (c) { c.update({stamp: c.value.stamp, removed: true}); c.continue(); }
+        };
       }
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error);
@@ -335,9 +353,10 @@ export async function saveUserAssetsToIndexedDB(userAssets: IndexedAsset[]): Pro
   try {
     const db = await openLibraryDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS], 'readwrite');
+      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS, ...ANDROID_STORES], 'readwrite');
       const store = tx.objectStore(STORE_USER_ASSETS);
       // Full library replacement (e.g. restoring a backup) may reuse IDs.
+      for (const name of ANDROID_STORES) tx.objectStore(name).clear();
       tx.objectStore(STORE_DESCRIPTIONS).clear();
       store.clear();
       for (const asset of userAssets) {
@@ -436,9 +455,10 @@ export async function clearIndexedDBLibrary(): Promise<void> {
   try {
     const db = await openLibraryDb();
     await new Promise<void>((resolve, reject) => {
-      const stores = [STORE_USER_ASSETS, STORE_SAMPLE_CACHE, STORE_DESCRIPTIONS];
+      const stores = [STORE_USER_ASSETS, STORE_SAMPLE_CACHE, STORE_DESCRIPTIONS, ...ANDROID_STORES];
       if (db.objectStoreNames.contains(STORE_LIBRARIES)) stores.push(STORE_LIBRARIES);
       const tx = db.transaction(stores, 'readwrite');
+      for (const name of ANDROID_STORES) tx.objectStore(name).clear();
       tx.objectStore(STORE_USER_ASSETS).clear();
       tx.objectStore(STORE_DESCRIPTIONS).clear();
       tx.objectStore(STORE_SAMPLE_CACHE).clear();
@@ -491,7 +511,7 @@ export async function getStorageEstimate(assets: IndexedAsset[]): Promise<Storag
   };
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
+export function readFileAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));

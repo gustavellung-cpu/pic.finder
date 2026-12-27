@@ -1,4 +1,23 @@
 .pf-android button:disabled{opacity:.5;cursor:default}
+.pf-android .pf-empty .pf-pick,.pf-android .pf-ai .ai-action,.pf-android .pf-ai .ai-mode,.pf-android .ai-stay{min-height:44px;gap:7px;font-size:14px;font-weight:600}
+.pf-android .pf-empty .pf-pick{color:var(--glass-blue);padding:0 12px}
+.pf-android .pf-empty .pf-pick svg{width:17px}
+.pf-android .pf-ai-sheet .ai-stay{width:100%;margin-top:5px}
+.pf-android .pf-add.pf-all-photos{margin:12px auto 0;min-height:52px;padding:0 24px;min-width:215px;
+  border:1px solid #ffffff3d;background:linear-gradient(112deg,#416bf1,#7745dd);box-shadow:0 8px 26px #4938df45,inset 0 1px #fff3;color:#fff}
+.pf-android .pf-empty p.pf-local-hint,.pf-android .pf-ai .pf-local-hint{margin:10px auto 3px;text-align:center;max-width:275px;line-height:1.4;font-size:12px;color:var(--dim)}
+.pf-android .ai-scan .ai-row button{color:var(--accent)}
+.pf-android .ai-meter small{display:block;color:var(--dim);margin-top:8px;font-size:12px}
+.pf-android.pf-glass[data-welcome=true] .pf-empty{padding-top:clamp(8px,2svh,24px);gap:7px}
+.pf-android.pf-glass[data-welcome=true] .pf-deck{width:min(70vw,30svh,320px);margin-bottom:5px}
+.pf-android.pf-glass .pf-empty .pf-local-hint{margin:3px auto 0}
+@media(max-height:740px){
+  .pf-android.pf-glass[data-welcome=true] .pf-deck{width:min(65vw,23svh)}
+  .pf-android.pf-glass[data-welcome=true] .pf-empty>p:not(.pf-local-hint){display:none}
+}
+@media(max-height:605px){
+  .pf-android.pf-glass[data-welcome=true] .pf-deck{display:none}
+}
 .pf-android .pf-ai{margin:8px 0 0;font-size:13px;color:var(--dim)}
 .pf-android .ai-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .pf-android .ai-row button,.pf-android .ai-inspect{min-height:44px;font-weight:600;letter-spacing:-.01em;gap:6px}

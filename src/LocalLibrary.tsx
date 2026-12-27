@@ -1,6 +1,8 @@
 import {useDeviceIndex} from './services/useDeviceIndex';
 import {Gallery} from './Gallery';
-import {useEffect, useState, useRef} from 'react';
+import {useEffect, useState, useRef, type Dispatch, type SetStateAction} from 'react';
+import {StoredPhoto} from './StoredPhoto';
+import {storePhoto} from './services/photoStore';
 import {Search,Heart,ImagePlus,Download,Images,X,Trash2,FolderHeart} from 'lucide-react';
 import type {IndexedAsset} from './services/picfinderEngine';
 import {loadLibraryFromIndexedDB,upsertUserAssetsInIndexedDB,deleteUserAssetsFromIndexedDB,serializeLibraryBackup,requestPersistentStorage,optimizeImageFileForLibrary,isSupportedImageFile} from './services/libraryStorage';
@@ -14,11 +16,12 @@ if(location.protocol==='https:' && location.hostname==='gustavellung-cpu.github.
 }
 // Only the Android entry supplies the cloud hook. Pages and iOS continue to
 // bundle a fully local library with no cloud credentials or photo endpoints.
-export function createLocalLibrary(useAssistant: (items: IndexedAsset[]) => PhotoAssistant | undefined){
+export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Dispatch<SetStateAction<IndexedAsset[]>>, loaded: boolean) => PhotoAssistant | undefined){
  return function LocalLibrary(){
  const [items,set]=useState<IndexedAsset[]>([]);
- const assistant=useAssistant(items);
- const device=useDeviceIndex(assistant?.missing??items,set,!assistant || (assistant.ready && !assistant.active));
+ const [loaded,loadedUI]=useState(false);
+ const assistant=useAssistant(items,set,loaded);
+ const device=useDeviceIndex(assistant?.missing??items,set,!assistant || (assistant.ready && !assistant.active && !assistant.library.busy));
  const [id,open]=useState(''),[light,setLight]=useState(()=>{
   try{return localStorage.getItem('pf-light')==='1'}catch{return false}
  });
@@ -28,10 +31,10 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[]) => Phot
  },[light]);
  const [busy,progress]=useState('Läser biblioteket…'),[notice,announce]=useState('');
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>announce(''),4500);return ()=>clearTimeout(t)},[notice]);
- useEffect(()=>{loadLibraryFromIndexedDB().then(x=>set(x.userAssets)).catch(()=>announce('Webbläsaren kan inte öppna biblioteket.')).finally(()=>progress(''))},[]);
+ useEffect(()=>{loadLibraryFromIndexedDB().then(x=>{set(x.userAssets);loadedUI(true)}).catch(()=>announce('Webbläsaren kan inte öppna biblioteket.')).finally(()=>progress(''))},[]);
  const photo=items.find(a=>a.localIdentifier===id);
  async function add(files:File[]){
-  if(busy || assistant?.progress)return;
+  if(busy || assistant?.library.busy)return;
   assistant?.clearSearch();
   const imported: IndexedAsset[]=[];
   announce(''); void requestPersistentStorage();
@@ -45,12 +48,14 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[]) => Phot
     const hash=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
     const duplicateGroup='sha256-'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
     if(known.has(duplicateGroup)){skipped++;continue}
-    const {dataUrl,thumbnailUrl,width,height}=await optimizeImageFileForLibrary(f,assistant?1536:1440,assistant?0.92:0.84);
+    const {dataUrl,thumbnailUrl,width,height}=await optimizeImageFileForLibrary(f,assistant?2048:1440,assistant?0.92:0.84);
     if(!width){const image=new Image();image.src=dataUrl;await image.decode()}
     const date=new Date(f.lastModified||Date.now()).toISOString();
     const a:IndexedAsset={localIdentifier:'user-upload-'+crypto.randomUUID(),imageUrl:dataUrl,thumbnailUrl,width,height,duplicateGroup,
       title:f.name.replace(/\.[^.]+$/,''),libraryId:'default',creationDate:date,modificationDate:date,status:'pending',isUserUpload:true,mediaType:'foto'};
-    await upsertUserAssetsInIndexedDB([a],true);known.add(duplicateGroup);set(old=>[a,...old]);imported.push(a);
+    const row=assistant?await storePhoto(a):(await upsertUserAssetsInIndexedDB([a],true),a);
+    if(!row){skipped++;continue}
+    known.add(duplicateGroup);set(old=>[row,...old]);imported.push(row);
    }catch{failed++}
   }
   progress('');
@@ -73,7 +78,7 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[]) => Phot
  return <>
  <Gallery local device={device} photos={assistant?.photos??items} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
   assistant={assistant} offline={!assistant?.active} switchMode={()=>{}} aiError={false} search={()=>{}}
-  busy={!!busy||!!assistant?.searching} outcome={assistant?.outcome??null}
+  busy={(!assistant&&!!busy)||!loaded||!!assistant?.searching} outcome={assistant?.outcome??null}
   removeCopies={async ids=>{
     await deleteUserAssetsFromIndexedDB(ids,true);
     assistant?.removed(ids);
@@ -84,7 +89,7 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[]) => Phot
   open={open} tools={()=>{}} premium={()=>{}} progress={busy} backup={backup}/>
  {notice&&<button className="pf-toast fixed bottom-28 left-1/2 -translate-x-1/2 text-white rounded-2xl p-4" onClick={()=>announce('')}>{notice} ×</button>}
  {photo&&<dialog open aria-label="Bilddetaljer" className="pf-view pf-meta fixed inset-0 w-full h-full max-w-none max-h-none bg-slate-950/95 text-white p-5 overflow-auto z-50"><div className="mx-auto max-w-2xl flex flex-col gap-4">
- <button className={button+' self-end bg-white/10'} onClick={()=>open('')}><X/>Stäng</button><img className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
+ <button className={button+' self-end bg-white/10'} onClick={()=>open('')}><X/>Stäng</button><StoredPhoto className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
  <strong className="break-all">{photo.title}</strong>
  {photo.analysis&&<p>{[photo.analysis.description,...(photo.analysis.dominantColors||[])].filter(Boolean).join(' · ')}</p>}
  <form key={id} className="grid gap-3" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void save({...photo,searchNotes:String(d.get('notes')).trim(),personOrPet:String(d.get('person')).trim(),albumCategory:String(d.get('album')).trim()}).then(ok=>{if(ok)open('')})}}>

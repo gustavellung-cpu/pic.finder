@@ -454,7 +454,7 @@ app.use('/v1', (req,res,next)=>{
   if(req.method!=='POST' || !ai) return next();
   pro.guard(req,res,next);
 });
-app.post(photoRoutes.map(route=>'/v1'+route),photoEndpoint(ai));
+app.post(photoRoutes.map(route=>'/v1'+route),photoEndpoint(ai,sessionSigningSecret));
 app.use(express.json({limit:'50mb'}));
 app.use(express.urlencoded({extended:true,limit:'50mb'}));
 
