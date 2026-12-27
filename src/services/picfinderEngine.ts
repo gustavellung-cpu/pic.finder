@@ -56,6 +56,7 @@ export interface IndexedAsset {
   isUserUpload?: boolean;
   mediaType?: string;
   descriptionText?: string;
+  describedPeople?: {total: number; partial: number};
   searchNotes?: string;
   analysis?: ImageAnalysis;
   documentProof?: string;
@@ -461,6 +462,13 @@ function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof i
       bound.add(tokens[j]);bonus+=4;
       continue;
     }
+    if(subject==='person' && index.describedPeople && !place && !colors.length){
+      const actual=partial?index.describedPeople.partial:index.describedPeople.total;
+      if(!actual || (n && !countMatches(actual,op,n)))return null;
+      if(n){bound.add(tokens[j]);bonus+=3}
+      if(partial)bonus+=2;
+      continue;
+    }
     if(!matches.length){
       if(partial && subject==='person')return null;
       continue;
@@ -653,7 +661,8 @@ function indexPhoto(a:IndexedAsset) {
     const date=new Date(a.creationDate);
     const dateWords=Number.isFinite(date.getTime())?[getSeason(date),months[date.getMonth()],String(date.getFullYear())]:[];
     const all=[...title,...tags,...objectWords,...ocr,...body,...notes,...dateWords];
-    return {title,ocr,subjects,relations,notes,noteLines,noteCounts:explicitCounts(noteLines),backdrop,objectWords,tags,body,dateWords,all};
+    return {title,ocr,subjects,relations,notes,noteLines,noteCounts:explicitCounts(noteLines),backdrop,objectWords,tags,body,dateWords,all,
+      describedPeople:a.describedPeople};
 }
 
 // The app replaces updated assets immutably. Weak keys free the index with the photo.

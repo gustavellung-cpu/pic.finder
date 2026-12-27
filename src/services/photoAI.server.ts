@@ -81,7 +81,7 @@ const depthPrompt = `Du katalogiserar ett privat foto för innehållssökning. A
 Gå först över scenen som helhet, sedan kanterna, hörnen och varje djupplan. Kontrollera till sist föremålens relationer, personantal och text mot pixlarna. Svara så snart kontrollen är klar. Skriv endast det begärda JSON-objektet.
 deep_scene_description_sv och deep_scene_description_en ger två lika detaljerade naturliga skildringar på svenska respektive engelska. Ange vem som gör vad och var. Beskriv sammanhang, tydliga former, material, färger, handlingar och stämning. Knyt egenskaper till rätt individ och föremål. Markera tvetydighet. Inga påhittade namn, platser eller relationer.
 foreground_and_background_details anger både förgrund, mellangrund och bakgrund, vänster och höger, små föremål, mat, möbler, prylar, fordon, skyltar och byggnader när de syns. Skilj avbildningar i text, reklam och skärmar från fysiska föremål.
-people_and_appearance anger separat antal unika personer och djur, hur många som enbart syns delvis och var de är. Leta efter personer bakom andra och vid bildkanter. Skilj säkert antal från möjliga extra personer. Undvik att räkna samma person, skugga, spegling, skärmbild eller lös kroppsdel två gånger. Beskriv varje synlig persons eller djurs position, aktivitet, kläder, färg, frisyr, uttryck och kroppsspråk i den mån de syns. Identifiera ingen och gissa inga känsliga egenskaper.
+people_and_appearance börjar vid säkert antal med "3 personer totalt, varav 1 delvis synlig." Anpassa siffror och böjning. Vid osäkerhet skriver du i stället "Osäkert antal" och anger minsta säkra antal och möjliga extra personer. Ange djur separat. Leta efter personer bakom andra och vid bildkanter. Undvik att räkna samma person, skugga, spegling, skärmbild eller lös kroppsdel två gånger. Beskriv varje synlig persons eller djurs position, aktivitet, kläder, färg, frisyr, uttryck och kroppsspråk i den mån de syns. Identifiera ingen och gissa inga känsliga egenskaper.
 all_visible_text_ocr återger all läsbar text ordagrant med radbrytningar, inklusive kvitton, siffror, belopp, namn på produkter, tröjtryck, dokument och små etiketter. Gissa inte saknade tecken. Använd tom sträng om ingenting är läsbart.
 place_weather_and_time preciserar synlig miljö, inne eller ute, ljus, väder och dygnstid eller årstid när det finns stöd.
 colors_and_visual_style beskriver dominerande färger, ljussättning, vinkel, bildtyp, perspektiv och stämning. Skriv detaljfälten på svenska utom ordagrann text.
@@ -170,13 +170,15 @@ export function photoEndpoint(ai: OpenAIClient | null, secret: string) {
             response: 'pending' in output ? output.pending : ''};
         }
         if ('pending' in output) return res.status(202).json({ticket: sign(receipt, secret)});
-        const result: unknown = JSON.parse(output.text);
-        if (receipt.kind === 'describe') {
-          if (!isDeepDescription(result, receipt.ids[0])) throw new Error('Invalid description');
-          return res.json(result);
-        }
-        if (!exactKeys(result, ['matches'])) throw new Error('Invalid matches');
-        return res.json(readPhotoMatches(result.matches, new Set(receipt.ids)));
+        try {
+          const result: unknown = JSON.parse(output.text);
+          if (receipt.kind === 'describe') {
+            if (!isDeepDescription(result, receipt.ids[0])) throw new Error('Invalid description');
+            return res.json(result);
+          }
+          if (!exactKeys(result, ['matches'])) throw new Error('Invalid matches');
+          return res.json(readPhotoMatches(result.matches, new Set(receipt.ids)));
+        } catch { return res.status(422).json({code: 'AI_INCOMPLETE'}); }
       }
       if (req.path === '/v1/photos/session') return res.json({model: VISION_MODEL, effort: indexEffort});
       if (req.path === '/v1/photos/describe') return res.json(await describePhoto(ai, req.body));
@@ -186,6 +188,7 @@ export function photoEndpoint(ai: OpenAIClient | null, secret: string) {
       // Do not echo OCR, prompts, access codes, or upstream error bodies.
       if (error instanceof Error && error.message === 'Invalid image') return res.status(400).json({code: 'BAD_IMAGE'});
       const {status, code} = error as {status?: number; code?: string};
+      if (code === 'BACKGROUND_ENDED') return res.status(422).json({code: 'AI_INCOMPLETE'});
       if (status === 429) return res.status(429).json({code: code === 'insufficient_quota' ? 'OPENAI_QUOTA' : 'WAIT'});
       if (status === 401 || status === 403 || status === 404) return res.status(503).json({code: 'AI_UNAVAILABLE'});
       return res.status(502).json({code: 'AI_INCOMPLETE'});

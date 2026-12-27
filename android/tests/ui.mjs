@@ -259,6 +259,11 @@ try {
   }), docs[1]);
   await page.reload();
   await visible('3004 av 3004 beskrivna');
+  await type('Ishockeyspelare');
+  await button('Öppna photo-2999').waitFor();
+  assert.equal(await page.locator('.pf-photo').count(),1);
+  assert.ok(workers.some(url => url.includes('localPreview.worker')));
+  await button('Rensa').click();
   await openAI();
   await type('vintermatch');
   await button('Sök').click();

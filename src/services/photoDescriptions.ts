@@ -30,6 +30,14 @@ export type DeepDescription = Record<keyof typeof deepLimits, string> & {
 export type PhotoDescription = LegacyDescription | DeepDescription;
 const deepFields = ['image_id', ...Object.keys(deepLimits), 'exhaustive_search_terms'];
 
+// Read only the explicit count line, never numbers printed on clothes or in OCR.
+export function describedPeople(doc: PhotoDescription) {
+  const text = summary(doc).people_and_subjects;
+  const counts = /^\s*(\d{1,4}) person(?:er)? totalt, varav (\d{1,4}) delvis synliga?\b/i.exec(text);
+  if (!counts || Number(counts[2]) > Number(counts[1])) return;
+  return {total: Number(counts[1]), partial: Number(counts[2])};
+}
+
 // Keep original documents intact on disk and on the wire, including v1 imports.
 export function summary(doc: PhotoDescription): LegacyDescription {
   if ('full_description_sv' in doc) return doc;

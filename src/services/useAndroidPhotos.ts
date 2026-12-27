@@ -3,7 +3,7 @@ import type {IndexedAsset, SearchOutcome} from './picfinderEngine';
 import {needsPhotoDescription, readPhotoDescriptions, savePhotoDescription} from './libraryStorage';
 import {descriptionBody} from './photoCandidates';
 import {connectPhotos, PhotoError, requestDescription, requestMatches} from './photoCloud';
-import {summary, type AstraMode, type PhotoDescription} from './photoDescriptions';
+import {describedPeople, summary, type AstraMode, type PhotoDescription} from './photoDescriptions';
 import {changeJob, jobs, queuePaused, setPaused, type Job} from './photoStore';
 
 type Progress = {current: number; total: number};
@@ -56,7 +56,7 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
     if (!doc) return asset;
     const cached = decorated.current.get(asset);
     if (cached?.doc === doc) return cached.photo;
-    const photo = {...asset, descriptionText: [asset.descriptionText, descriptionBody(doc)].join(' '),
+    const photo = {...asset, describedPeople: describedPeople(doc), descriptionText: [asset.descriptionText, descriptionBody(doc)].join(' '),
       ocrText: [asset.ocrText, summary(doc).visible_text_ocr].join(' ')};
     decorated.current.set(asset, {doc, photo});
     return photo;

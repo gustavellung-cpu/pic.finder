@@ -99,9 +99,10 @@ function Description({doc, close}: {doc: LegacyDescription; close: () => void}) 
 function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<IndexedAsset[]>>, loaded: boolean) {
   const ai = useAndroidPhotos(items);
   const library = usePhotoSync(setItems, loaded);
+  const [approved, select] = useState<IndexedAsset[]>([]);
   const [panel, setPanel] = useState('');
   const doc = ai.index.get(panel);
-  const close = () => setPanel('');
+  const close = () => { setPanel(''); select([]); };
   const settings = () => setPanel('access');
   const {active, progress, missing, scope} = ai;
   const done = items.length - missing.length;
@@ -112,7 +113,8 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
     <Sheet title="Bildbibliotek" close={close}>
       <p className="ai-model">{!library.available ? 'Välj bilder i webbläsaren' :
         library.access === 'full' ? 'Alla bilder är tillåtna' : library.access === 'partial' ? 'Bara valda bilder är tillåtna' : 'Ingen åtkomst till galleriet'}</p>
-      <p>PicFinder sparar lokala kopior på telefonen. Nya bilder synkas när du öppnar appen. Du kan ändra åtkomst i Android. Sparade kopior finns kvar tills du tar bort dem.</p>
+      <p>{library.available ? 'PicFinder sparar lokala kopior på telefonen. Nya bilder synkas när du öppnar appen. Du kan ändra åtkomst i Android. Sparade kopior finns kvar tills du tar bort dem.' :
+        'Välj flera bilder eller en mapp för att importera lokala kopior. Webbläsaren kan inte läsa hela kamerarullen automatiskt.'}</p>
       <p>Synkningen är gratis. Du väljer separat om du vill skicka synkade bilder till OpenAI.</p>
       {library.available && <>
         {library.access !== 'denied' && <button className="pf-add" disabled={library.busy} onClick={() => {
@@ -150,7 +152,7 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
         </button>
         {progress ? <button className="ai-action" disabled={ai.paused} onClick={ai.stopAnalysis}><Pause size={17}/>{ai.paused ? 'Pausar…' : 'Pausa'}</button>
           : active && missing.length > 0 ? <button className="ai-action" disabled={importing}
-            onClick={() => setPanel('analyze')}><ScanText size={17}/>{ai.paused || ai.waiting ? 'Återuppta' : 'Analysera'} {missing.length} {missing.length === 1 ? 'bild' : 'bilder'}</button>
+            onClick={() => {select(missing); setPanel('analyze');}}><ScanText size={17}/>{ai.paused || ai.waiting ? 'Återuppta' : 'Analysera'} {missing.length} {missing.length === 1 ? 'bild' : 'bilder'}</button>
           : done > 0 ? <span>{items.length === 1 ? '1 bild beskriven' : done + ' av ' + items.length + ' beskrivna'}</span> : null}
         {!!items.length && synced && !library.busy && <button className="ai-mode" onClick={() => setPanel('library')}><RefreshCw size={15}/>Synka</button>}
       </div>
@@ -171,11 +173,11 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
     sheet: panel === 'access' ? <Access ai={ai} close={close}/> :
       panel === 'analyze' ? <Sheet title="Analysera bilder" close={close}>
         <p className="ai-model">GPT-6.3 Astra · {ai.mode === 'persistent' ? 'Persistent' : 'xhigh'}</p>
-        <p>{missing.length} bilder saknar beskrivning. Upp till {Math.max(0, missing.length - ai.waiting)} bildkopior skickas till OpenAI via PicFinder. Varje analys kostar API-krediter. Ett stort bibliotek kan bli dyrt.</p>
+        <p>{approved.length === 1 ? 'En bild saknar beskrivning.' : approved.length + ' bilder saknar beskrivning.'} Upp till {Math.max(0, approved.length - ai.waiting)} bildkopior skickas till OpenAI via PicFinder. Varje analys kostar API-krediter. Ett stort bibliotek kan bli dyrt.</p>
         {!!ai.waiting && <p>{ai.waiting} påbörjade jobb hämtas med sparade kvitton.</p>}
         {!!ai.review && <p>För {ai.review} bilder saknas ett giltigt svar. Ett nytt försök kan kosta krediter igen.</p>}
         <p>Två bilder bearbetas i taget. Vid paus slutförs redan skickade jobb. Öppna appen igen och aktivera AI för att fortsätta efter en omstart.</p>
-        <button className="pf-add" disabled={!active || !missing.length} onClick={() => {close(); void ai.analyze(missing, true);}}>Starta analys</button>
+        <button className="pf-add" disabled={!active || !approved.length} onClick={() => {close(); void ai.analyze(approved, true);}}>Starta analys</button>
         <button className="ai-stay" onClick={close}>Avbryt</button>
       </Sheet> : doc ? <Description key={doc.image_id} doc={summary(doc)} close={close}/> : null};
 }

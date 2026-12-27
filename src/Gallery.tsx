@@ -1,4 +1,5 @@
 import {StoredPhoto} from './StoredPhoto';
+import {usePhotoPreview} from './services/usePhotoPreview';
 import React,{useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
 import {Images,Heart,LayoutGrid,Search,Plus,SlidersHorizontal,Sun,Moon,X,ChevronLeft,Sparkles,Folder,ArrowDownWideNarrow,Check,Settings2,CloudOff,Cloud,ArrowUpRight} from 'lucide-react';
 import {computeLexicalScores, type IndexedAsset,type SearchOutcome} from './services/picfinderEngine';
@@ -18,7 +19,7 @@ type Props={
  device:{progress:string,failed:boolean,retry:()=>void},
  photos:IndexedAsset[],theme:'dark'|'light',toggle:()=>void,offline:boolean, switchMode:()=>void,
  search:(q:string)=>void, busy:boolean, outcome:SearchOutcome|null,
- removeCopies:(ids:string[])=>Promise<void>, upload:(files:File[])=>void, favorite:(id:string)=>void, open:(id:string)=>void,
+ removeCopies:(ids:string[])=>Promise<void>, upload:(files:File[],folder?:boolean)=>void, favorite:(id:string)=>void, open:(id:string)=>void,
  tools:(page:'ask'|'db'|'simulator'|'api'|'code')=>void, premium:()=>void,
  pro?:boolean,progress:string,local?:boolean,backup?:()=>void,aiError:boolean
 };
@@ -96,7 +97,7 @@ export function Gallery(p:Props){
  const reasons=useMemo(()=>ai && result?new Map(result.results.map(r=>[r.id,Math.round(r.score*100)+'/100 · '+(r.matchReasons?.[0]||'')])):null,[!!ai,result]);
  const byId=useMemo(()=>result?new Map(scoped.map(a=>[a.localIdentifier,a])):null,[result,scoped]);
  const preview=useDeferredValue(value.trim());
- const scores=useMemo(()=>preview&&!result&&!ai?.searching?computeLexicalScores(preview,p.photos):null,[preview,p.photos,result,ai?.searching]);
+ const {scores,pending}=usePhotoPreview(!result&&!ai?.searching?preview:'',p.photos,!!ai);
  const filtered=result?result.results.map(r=>byId!.get(r.id)).filter((a):a is IndexedAsset=>!!a):
    ai?.searching?[]:scores?scoped.filter(a=>scores[a.localIdentifier]>0).sort((a,b)=>scores[b.localIdentifier]-scores[a.localIdentifier]):scoped;
  function edit(query:string){ai?.clearSearch();type(query);commit('');more(80)}
@@ -118,7 +119,7 @@ export function Gallery(p:Props){
  const title=album||sections[section][0];
  const at=filtered.findIndex(a=>a.localIdentifier===previewId);
  const selected=filtered[at];
- const working=p.busy||!!p.device.progress||!!p.progress;
+ const working=p.busy||!!p.device.progress||!!p.progress||pending;
  useEffect(()=>{
    function back(){
      if(ai?.panel){ai.close();return true}
@@ -145,7 +146,7 @@ export function Gallery(p:Props){
    <button className="pf-round" aria-label="Inställningar" onClick={()=>settings(true)}>{glass?<Ellipsis size={23}/>:<SlidersHorizontal size={19}/>}</button>
    <button className="pf-add" disabled={importLocked} aria-label="Lägg till bilder" onClick={()=>file.current?.click()}><Plus size={21}/><span>Lägg till</span></button>
    <input hidden disabled={importLocked||!!p.progress&&p.progress.startsWith("Importerar")} ref={file} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]));e.target.value='';go(0);select('');clear()}}/>
-   {ai?.panel==='library'&&!ai.library.available&&<input hidden ref={node=>{folder.current=node;node?.setAttribute('webkitdirectory','')}} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]));e.target.value='';ai.close();go(0);select('');clear()}}/>}
+   {ai?.panel==='library'&&!ai.library.available&&<input hidden ref={node=>{folder.current=node;node?.setAttribute('webkitdirectory','')}} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]),true);e.target.value='';ai.close();go(0);select('');clear()}}/>}
   </div>
  </header>
  <main key={title} aria-busy={p.busy}>

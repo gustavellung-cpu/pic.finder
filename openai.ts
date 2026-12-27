@@ -91,7 +91,9 @@ export class OpenAIClient {
       if(typeof result.id!=='string' || !/^resp_[a-zA-Z0-9_-]{1,200}$/.test(result.id)) throw new Error('Invalid response id');
       return {pending:result.id};
     }
-    return this.completed(result);
+    if(result.error?.code==='insufficient_quota') throw Object.assign(new Error('Quota'),{status:429,code:'insufficient_quota'});
+    try { return this.completed(result); }
+    catch { throw Object.assign(new Error('Background job ended'),{code:'BACKGROUND_ENDED'}); }
   }
   async begin(spec:RequestSpec) {
     return this.backgroundResult(await this.request(spec,false,true));

@@ -33,7 +33,7 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>announce(''),4500);return ()=>clearTimeout(t)},[notice]);
  useEffect(()=>{loadLibraryFromIndexedDB().then(x=>{set(x.userAssets);loadedUI(true)}).catch(()=>announce('Webbläsaren kan inte öppna biblioteket.')).finally(()=>progress(''))},[]);
  const photo=items.find(a=>a.localIdentifier===id);
- async function add(files:File[]){
+ async function add(files:File[],folder=false){
   if(busy || assistant?.library.busy)return;
   assistant?.clearSearch();
   const imported: IndexedAsset[]=[];
@@ -59,7 +59,7 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
    }catch{failed++}
   }
   progress('');
-  if(assistant?.active && imported.length)void assistant.analyze(imported);
+  if(assistant?.active && imported.length && !folder)void assistant.analyze(imported);
   if(skipped)announce('Redan importerade bilder hoppades över ('+skipped+').');
   if(failed)announce(failed+' bilder kunde inte sparas. Kontrollera filformat och ledigt utrymme.');
  }
@@ -67,9 +67,17 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
   try{await upsertUserAssetsInIndexedDB([a],true);set(old=>old.map(x=>x.localIdentifier===a.localIdentifier?a:x));return true}
   catch{alert('Kunde inte spara ändringen.')}
  }
- function backup(){
-  const bridge=(window as Window & {PicFinderExport?:{postMessage:(json:string)=>void}}).PicFinderExport;
-  if(bridge){bridge.postMessage(serializeLibraryBackup(items,DEFAULT_PHOTO_LIBRARIES));return}
+ async function backup(){
+  if(assistant){
+   if(busy)return;
+   progress('Förbereder export…');
+   try {
+    const {exportPhotos}=await import('./services/photoBackup');
+    if(await exportPhotos(items,progress))announce('Kopian är exporterad.');
+   } catch {announce('Kunde inte exportera biblioteket. Kontrollera ledigt utrymme.')}
+   finally {progress('')}
+   return;
+  }
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([serializeLibraryBackup(items,DEFAULT_PHOTO_LIBRARIES)],{type:'application/json'}));
   link.download='PicFinder-bibliotek.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);

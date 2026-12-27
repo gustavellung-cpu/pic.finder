@@ -196,12 +196,18 @@ export async function readPhotoDescriptions(): Promise<Map<string, PhotoDescript
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_DESCRIPTIONS, 'readonly');
-      const request = tx.objectStore(STORE_DESCRIPTIONS).getAll();
-      tx.oncomplete = () => {
-        const index = new Map<string, PhotoDescription>();
-        for (const doc of request.result) if (isPhotoDescription(doc)) index.set(doc.image_id, doc);
-        resolve(index);
-      };
+      const store = tx.objectStore(STORE_DESCRIPTIONS);
+      const index = new Map<string, PhotoDescription>();
+      // Avoid one large structured clone and a long validation task on launch.
+      function page(after?: IDBValidKey) {
+        const request = store.getAll(after === undefined ? undefined : IDBKeyRange.lowerBound(after, true), 96);
+        request.onsuccess = () => {
+          for (const doc of request.result) if (isPhotoDescription(doc)) index.set(doc.image_id, doc);
+          if (request.result.length === 96) page(request.result.at(-1).image_id);
+        };
+      }
+      page();
+      tx.oncomplete = () => resolve(index);
       tx.onabort = () => reject(tx.error);
     });
   } finally { db.close(); }

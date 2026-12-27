@@ -41,6 +41,10 @@ test('real Express middleware, WebView preflight, access code, provider contract
       assert.equal(opts.body, undefined);
       polls++;
       if (polls === 1) return Response.json({id: 'resp_fixture', status: 'in_progress'});
+      if (polls === 3) return Response.json({id: 'resp_fixture', status: 'incomplete'});
+      if (polls === 4) return Response.json({id: 'resp_fixture', status: 'completed', output: [
+        {content:[{type:'output_text',text:JSON.stringify({...deep, image_id:'wrong'})}]},
+      ]});
       return Response.json({id: 'resp_fixture', status: 'completed', output: [
         {type: 'reasoning_deadline'}, {type: 'clock_call_output'}, {type: 'message', content: [
           {type: 'output_text', text: JSON.stringify(deep)},
@@ -122,6 +126,8 @@ test('real Express middleware, WebView preflight, access code, provider contract
   assert.deepEqual(await pending.json(), receipt);
   assert.deepEqual(await (await request('photos/result', receipt)).json(), deep);
   assert.equal(polls, 2);
+  assert.equal((await request('photos/result', receipt)).status, 422);
+  assert.equal((await request('photos/result', receipt)).status, 422);
   const high = await request('photos/describe', {...spec, mode: 'xhigh', image_id: 'photo-2', jpeg});
   assert.equal(high.status, 202);
   assert.deepEqual(calls.at(-1).reasoning, {effort: 'xhigh'});
