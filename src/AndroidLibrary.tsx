@@ -1,5 +1,8 @@
 import {useEffect, useRef, useState, type ReactNode, type Dispatch, type SetStateAction} from 'react';
-import {ChevronRight, CloudOff, Images, Pause, RefreshCw, ScanText, Sparkles, X} from 'lucide-react';
+import {ChevronRight, CloudOff, Images, Pause, RefreshCw, ScanText, Sparkles, ShieldCheck, X} from 'lucide-react';
+import {AuroraPhoto} from './AuroraPhoto';
+import {leaveLayer} from './panelMotion';
+import {PhotoProgress} from './PhotoProgress';
 import {createLocalLibrary} from './LocalLibrary';
 import {useAndroidPhotos, type AndroidPhotos} from './services/useAndroidPhotos';
 import {PhotoError} from './services/photoCloud';
@@ -7,6 +10,7 @@ import {summary, type AstraMode, type LegacyDescription} from './services/photoD
 import {usePhotoSync} from './services/usePhotoSync';
 import type {IndexedAsset} from './services/picfinderEngine';
 import './androidPhotos.css';
+import './androidMidnight.css';
 
 function Sheet({title, close, children}: {title: string; close: () => void; children: ReactNode}) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -102,7 +106,9 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
   const [approved, select] = useState<IndexedAsset[]>([]);
   const [panel, setPanel] = useState('');
   const doc = ai.index.get(panel);
-  const close = () => { setPanel(''); select([]); };
+  const close = () => leaveLayer(document.querySelector('.pf-android .pf-ai-sheet[open]'), () => {
+    setPanel(''); select([]);
+  });
   const settings = () => setPanel('access');
   const {active, progress, missing, scope} = ai;
   const done = items.length - missing.length;
@@ -132,24 +138,61 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
     return <><button className="pf-add pf-all-photos" disabled={!loaded}
       onClick={library.access === 'full' ? () => void library.refresh() : allow}>
       <Images size={20}/>{library.access === 'full' ? 'Synka nya bilder' : 'Tillåt alla bilder'}</button>
-      <p className="pf-local-hint">{library.available ? 'Sparas på telefonen. Molnanalys väljs separat.' : 'Välj flera bilder eller en mapp.'}</p></>;
+      <p className="pf-local-hint"><ShieldCheck size={15}/>{library.available ? 'Lokal lagring · Molnanalys är valfri' : 'Välj flera bilder eller en mapp'}</p></>;
+  }
+  function headerStatus(local: boolean) {
+    const state = ai.searching ? 'Söker' : progress ? (ai.paused ? 'Pausar' : 'Analyserar') :
+      library.busy ? 'Synkar' : local ? 'Indexerar' : active ? 'Astra' : 'Lokal AI';
+    const busy = !!(ai.searching || progress || library.busy || local);
+    return <button className="ai-mode pf-presence" aria-label="Inställningar för AI-sökning" onClick={settings}
+      data-live={busy} data-cloud={active} title={active ? 'Astra · ' + ai.mode : 'Sökning på enheten'}>
+      <i aria-hidden="true"/><span aria-live="polite">{state}</span>
+    </button>;
+  }
+  function welcome(pick: () => void, locked: boolean) {
+    return <section className="pf-welcome" aria-labelledby="pf-start-title">
+      <AuroraPhoto/>
+      <div className="pf-welcome-copy">
+        <h1 id="pf-start-title">Hitta dina <em>ögonblick</em></h1>
+        <p>{active ? 'Du godkänner molnanalys efter synk. Bilder du väljer manuellt skickas direkt till Astra.' :
+          'Sök med egna ord efter personer, platser och små detaljer i dina bilder.'}</p>
+        {primary()}
+        <button className="pf-pick" disabled={locked} onClick={pick}>Välj bilder<ChevronRight size={16}/></button>
+      </div>
+    </section>;
+  }
+  function suggestions() {
+    const ideas: string[] = [];
+    let inspected = 0;
+    for (const doc of ai.index.values()) {
+      // Only sample the first screen of descriptions. The index may contain thousands.
+      if (++inspected > 24) break;
+      const term = summary(doc).search_keywords.find(t => t.trim() && t.length < 28 && !ideas.includes(t));
+      if (term) ideas.push(term);
+      if (ideas.length >= 5) break;
+    }
+    return ideas;
   }
   function controls(importing: boolean) {
     return <div className="pf-ai">
-      {!!items.length && !synced && !library.busy && !canResume && primary()}
+      {!!items.length && !synced && !library.busy && !canResume && library.available &&
+        <button className="pf-connect pf-all-photos" disabled={!loaded || importing}
+          onClick={library.access === 'full' ? () => void library.refresh() : allow}>
+          <Images size={18}/>{library.access === 'full' ? 'Synka nya bilder' : 'Tillåt alla bilder'}<ChevronRight size={16}/>
+        </button>}
       {library.busy && <div className="ai-meter ai-scan" role="status">
         <div className="ai-row"><span>{library.cursor?.total ? 'Synkar ' + library.cursor.scanned + ' av ' + library.cursor.total : 'Läser bildbiblioteket…'}</span>
           <button onClick={library.pause}><Pause size={15}/>Pausa synk</button></div>
-        <progress className="pf-progress" aria-label="Synkar bibliotek" max={library.cursor?.total || 1} value={library.cursor?.scanned || 0}/>
+        <PhotoProgress label="Synkar bibliotek" max={library.cursor?.total || 1} value={library.cursor?.scanned || 0}/>
       </div>}
       {canResume && !library.busy && <button className="ai-action" onClick={() => void library.resume()}>Fortsätt synka · {library.cursor?.scanned} av {library.cursor?.total}</button>}
       {library.error && <p role="alert">{library.error} <button className="ai-mode" onClick={() => setPanel('library')}>Bildåtkomst</button></p>}
       {!library.busy && synced && !!library.cursor?.failed && <p>{library.cursor.failed} bilder gick inte att läsa. Synka igen för att försöka på nytt.</p>}
       {library.access === 'partial' && !library.busy && <button className="ai-mode" onClick={() => setPanel('library')}>Bara valda bilder · Ändra åtkomst</button>}
       <div className="ai-row">
-        <button className="ai-mode" onClick={settings} aria-label="Inställningar för AI-sökning">
-          <Sparkles size={16}/>{active ? 'Astra' : 'Aktivera AI-sökning'}<ChevronRight size={15}/>
-        </button>
+        {items.length > 0 && !active && <button className="pf-cloud-choice" onClick={settings}>
+          <Sparkles size={16}/>Aktivera AI-sökning<ChevronRight size={14}/>
+        </button>}
         {progress ? <button className="ai-action" disabled={ai.paused} onClick={ai.stopAnalysis}><Pause size={17}/>{ai.paused ? 'Pausar…' : 'Pausa'}</button>
           : active && missing.length > 0 ? <button className="ai-action" disabled={importing}
             onClick={() => {select(missing); setPanel('analyze');}}><ScanText size={17}/>{ai.paused || ai.waiting ? 'Återuppta' : 'Analysera'} {missing.length} {missing.length === 1 ? 'bild' : 'bilder'}</button>
@@ -159,8 +202,8 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
       {!progress && !!missing.length && (ai.paused || ai.waiting > 0 || ai.review > 0) && <p role="status">AI pausad · {done} av {items.length} klara. {active ? 'Fortsätt när du vill.' : 'Aktivera AI för att fortsätta.'}</p>}
       {progress && <div role="status" className="ai-meter">
         <span>{items.length} {items.length === 1 ? 'bild' : 'bilder'} i biblioteket · {ai.paused ? 'Slutför pågående jobb' : 'AI förstår bild ' + Math.min(done + 1, items.length) + ' av ' + items.length}</span>
-        <progress className="pf-progress" aria-label="AI-beskrivningar" max={items.length || 1} value={done}/>
-        {done > 0 && <small>Du kan redan söka bland {done} klara bilder.</small>}
+        <PhotoProgress label="AI-beskrivningar" max={items.length || 1} value={done}/>
+        {done > 0 && <small>{done === 1 ? 'Du kan redan söka i den första bilden.' : 'Du kan redan söka bland ' + done + ' klara bilder.'}</small>}
       </div>}
       {ai.searching && <div role="status" className="ai-wait"><img src="./stars.svg" alt=""/>Astra jämför dina bilder…</div>}
       {scope && scope.sent < scope.total && <p>AI jämförde {scope.sent} av {scope.total} bilder.{scope.sent < scope.indexed ? ' De mest relevanta valdes ut lokalt.' : ''}{scope.indexed < scope.total ? ' Några saknar beskrivning.' : ''}</p>}
@@ -169,6 +212,7 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
     </div>;
   }
   return {...ai, controls, settings, close, panel, inspect: setPanel, primary, libraryControls, library, summary,
+    welcome, headerStatus, suggestions,
     librarySettings: () => setPanel('library'),
     sheet: panel === 'access' ? <Access ai={ai} close={close}/> :
       panel === 'analyze' ? <Sheet title="Analysera bilder" close={close}>

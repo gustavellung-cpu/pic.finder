@@ -1,5 +1,6 @@
 import {useDeviceIndex} from './services/useDeviceIndex';
 import {Gallery} from './Gallery';
+import {leaveLayer} from './panelMotion';
 import {useEffect, useState, useRef, type Dispatch, type SetStateAction} from 'react';
 import {StoredPhoto} from './StoredPhoto';
 import {storePhoto} from './services/photoStore';
@@ -27,7 +28,7 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
  });
  useEffect(()=>{
    try{localStorage.setItem('pf-light',light?'1':'0')}catch{}
-   document.querySelector('meta[name=theme-color]')?.setAttribute('content',light?'#f4f6ff':'#080e21');
+   document.querySelector('meta[name=theme-color]')?.setAttribute('content',light?'#f4f6ff':assistant?'#070b19':'#080e21');
  },[light]);
  const [busy,progress]=useState('Läser biblioteket…'),[notice,announce]=useState('');
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>announce(''),4500);return ()=>clearTimeout(t)},[notice]);
@@ -96,8 +97,9 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
   upload={add} favorite={id=>{const a=items.find(a=>a.localIdentifier===id);if(a)void save({...a,isFavorite:!a.isFavorite})}}
   open={open} tools={()=>{}} premium={()=>{}} progress={busy} backup={backup}/>
  {notice&&<button className="pf-toast fixed bottom-28 left-1/2 -translate-x-1/2 text-white rounded-2xl p-4" onClick={()=>announce('')}>{notice} ×</button>}
- {photo&&<dialog open aria-label="Bilddetaljer" className="pf-view pf-meta fixed inset-0 w-full h-full max-w-none max-h-none bg-slate-950/95 text-white p-5 overflow-auto z-50"><div className="mx-auto max-w-2xl flex flex-col gap-4">
- <button className={button+' self-end bg-white/10'} onClick={()=>open('')}><X/>Stäng</button><StoredPhoto className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
+ {photo&&<dialog open aria-label="Bilddetaljer" data-theme={light?'light':'dark'} className={(assistant?'pf-edit ':'')+'pf-view pf-meta fixed inset-0 w-full h-full max-w-none max-h-none bg-slate-950/95 text-white p-5 overflow-auto z-50'}><div className="mx-auto max-w-2xl flex flex-col gap-4">
+ {assistant&&<h2>Bilddetaljer</h2>}
+ <button className={button+' self-end bg-white/10'} onClick={e=>assistant?leaveLayer(e.currentTarget.closest('dialog'),()=>open('')):open('')}><X/>Stäng</button><StoredPhoto className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
  <strong className="break-all">{photo.title}</strong>
  {photo.analysis&&<p>{[photo.analysis.description,...(photo.analysis.dominantColors||[])].filter(Boolean).join(' · ')}</p>}
  <form key={id} className="grid gap-3" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void save({...photo,searchNotes:String(d.get('notes')).trim(),personOrPet:String(d.get('person')).trim(),albumCategory:String(d.get('album')).trim()}).then(ok=>{if(ok)open('')})}}>

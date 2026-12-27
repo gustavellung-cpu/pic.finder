@@ -1,0 +1,449 @@
+/* PicFinder Android. The palette and motion overrides are scoped to the APK. */
+.pf.pf-android {
+  --night:#070B19; --deep:#0F1B3D; --purple:#6D28D9; --iris:#8B5CF6;
+  --bg:var(--night); --ink:#f6f7ff; --dim:#b1bbd8; --accent:#c5b7ff;
+  --line:#d5dcff26; --surface:#111b38; --muted:#99a7cd; --ok:#6ce4d0;
+  --lens:linear-gradient(115deg,#c1d9ff14,#9893ff0b 60%,#c2aaff17),#101931b5;
+  --edge:inset 0 1px 0 #f8f6ff14,0 8px 26px #02061b26;
+  --blur:blur(19px) saturate(145%); --pop:cubic-bezier(.2,.82,.24,1.14);
+  --action:linear-gradient(110deg,#5b68f7,#7944ed 50%,var(--purple));
+  --card:linear-gradient(152deg,#182957 0%,#152044 48%,#151b38 80%,#1d1b3d);
+  --sheet:radial-gradient(ellipse 85% 280px at 90% 0,#45267c70,transparent),linear-gradient(130deg,#142044,#0c132c 65%);
+  font-family:Roboto,"Segoe UI",system-ui,sans-serif;
+  background:radial-gradient(ellipse 85vw 420px at 102% -55px,#572c9e6b,transparent),
+    radial-gradient(ellipse 98vw 535px at -23% 22%,#152d66a6,transparent),linear-gradient(177deg,#0d1431 0%,var(--night) 87%);
+  background-color:var(--night); min-height:100dvh;
+  padding:max(5px,env(safe-area-inset-top)) max(4.5vw,env(safe-area-inset-right)) calc(98px + env(safe-area-inset-bottom)) max(4.5vw,env(safe-area-inset-left));
+}
+.pf.pf-android[data-theme=light] {
+  --bg:#f4f6ff;--ink:#131931;--dim:#555e79;--accent:#5537b5;--surface:#fff;--line:#25337724;--muted:#525f82;--ok:#007860;
+  --lens:linear-gradient(125deg,#ffffffda,#edf0ffdc);--edge:inset 0 1px #fff,0 7px 25px #3446770e;
+  --card:linear-gradient(151deg,#fff,#f8f9ff);--sheet:var(--card);
+  background:radial-gradient(ellipse 90% 360px at 88% -40px,#dacdff,transparent),#f1f5ff;
+}
+.pf-android :is(button,.pf-link),.pf-meta.pf-edit button{
+  -webkit-tap-highlight-color:transparent;transition:transform .28s var(--pop,cubic-bezier(.2,.82,.24,1.14)),opacity .18s ease;
+}
+.pf-android button:not(:disabled):active,.pf-android .pf-link:active,.pf-edit button:active{
+  transform:scale(.955);transition-duration:80ms;opacity:.86;
+}
+.pf-android.pf-glass .pf-head {display:flex;justify-content:space-between;height:67px;gap:6px}
+.pf-android .pf-head .pf-brand{font-size:23px;letter-spacing:-.05em;gap:7px;line-height:1;font-weight:745}
+.pf-android .pf-head .pf-brand img{width:34px}
+.pf-android .pf-head .pf-actions{gap:7px;flex-shrink:0}
+.pf-android .pf-head .pf-actions :is(.pf-add,.pf-round){width:44px;height:44px;min-height:44px;min-width:44px;padding:0}
+.pf-android .pf-head .pf-add span,.pf-android main>.pf-line[hidden]{display:none}
+.pf-android[data-welcome=true] .pf-head .pf-add{display:none}
+.pf-android .pf-head .pf-presence{
+  position:relative;min-height:44px;font-size:12px;line-height:1;font-weight:580;letter-spacing:-.01em;
+  color:var(--ink);gap:7px;padding:0 12px;isolation:isolate;
+}
+.pf-android .pf-presence:before{content:"";position:absolute;inset:5px 0;z-index:-1;background:var(--lens);border:1px solid var(--line);border-radius:24px;box-shadow:var(--edge)}
+.pf-android .pf-presence i{width:7px;height:7px;background:var(--ok);border-radius:50%;box-shadow:0 0 10px #5fe4ce7a}
+.pf-android .pf-presence[data-cloud=true] i,.pf-android .pf-presence[data-live=true] i{background:#b29bff;box-shadow:0 0 10px #b682ff}
+.pf-android [data-leaving],.pf-edit[data-leaving]{pointer-events:none}
+.pf.pf-android main{padding-top:8px;max-width:820px}
+.pf-android .pf-head{max-width:820px}
+.pf-android main>.pf-line{margin:3px 0 16px}
+.pf-android main>.pf-line h1{font-size:clamp(30px,8.5vw,37px);letter-spacing:-.05em}
+.pf-android main>.pf-line p{color:var(--muted);font-size:13px;font-weight:480}
+.pf-android main>.pf-line .pf-actions{align-self:center}
+.pf-android .pf-filter{padding:0 14px;min-height:44px;font-size:13px}
+.pf-android main>form{
+  position:relative;isolation:isolate;margin:0;padding:5px 6px 5px 17px;border-radius:22px;gap:9px;
+  min-height:56px;background:var(--lens);border:1px solid var(--line);box-shadow:var(--edge);transition:none;
+}
+.pf-android main>form>input{min-width:0;letter-spacing:-.015em;font-size:16px;line-height:22px;caret-color:var(--accent)}
+.pf-android main>form>input::placeholder,.pf-android .pf-glass-search{color:var(--muted)}
+.pf-android main>form>.pf-send,.pf-android .pf-actions .pf-add{background:var(--action);box-shadow:inset 0 1px #fff6,0 4px 16px #6339de52}
+.pf-android main>form .pf-send{border-radius:16px;flex:0 0 44px}
+.pf-android main>form .pf-send img{filter:brightness(1.7) saturate(.5);width:24px}
+.pf-android main>form>button[aria-label=Rensa]{min-width:42px;width:42px;height:44px;color:var(--dim);margin:-4px}
+.pf-android main>form>button[aria-label=Rensa] svg{width:25px;height:25px;padding:4px;background:var(--chip);border-radius:50%}
+.pf-android.pf-glass main>form:focus-within{box-shadow:var(--edge)}
+.pf-android.pf-glass main>form:before {
+  content:"";position:absolute;inset:-1px;pointer-events:none;border-radius:inherit;opacity:0;z-index:-1;
+  box-shadow:0 0 0 1.5px #a388ffde,0 0 22px #7944ed70,-8px 2px 26px #488ffa3d;
+  transition:opacity .23s;
+}
+.pf-android main>form:focus-within:before,.pf-android main>form[data-working=true]:before{opacity:1}
+.pf-android .pf-ai{margin:0}
+.pf-android .pf-ai .ai-row:empty,.pf-android .pf-ai:not(:has(button,span,p)){display:none}
+.pf-android .pf-ai>.ai-row{min-height:0;padding:3px 0;font-size:12.5px}
+.pf-android .pf-ai>.ai-row>span{padding:6px 1px}
+.pf-android .pf-ai>.ai-row:empty{display:none}
+.pf-android .pf-cloud-choice{min-height:44px;color:var(--glass-blue);font-weight:550;font-size:13px}
+.pf-android .pf-connect{width:100%;margin:12px 0 0;min-height:48px;color:var(--ink);font-weight:570;background:var(--lens);border:1px solid var(--line);border-radius:17px}
+.pf-android .pf-connect svg{color:var(--accent)}
+.pf-android main .pf-ideas{display:flex;align-items:center;gap:8px;margin:9px -4vw 13px 0;padding-right:4vw;overflow:auto;scrollbar-width:none;scroll-snap-type:x proximity}
+.pf-android main .pf-ideas button{
+  flex:0 0 auto;min-height:44px;scroll-snap-align:start;background:none;border:0;backdrop-filter:none;
+  box-shadow:none;font-size:13px;letter-spacing:-.01em;line-height:1;font-weight:520;
+  padding:0 13px;color:var(--dim);gap:7px;position:relative;isolation:isolate;
+}
+.pf-android main .pf-ideas button:after{content:"";position:absolute;inset:4px 0;z-index:-1;border:1px solid var(--line);border-radius:26px;background:var(--chip)}
+.pf-android main .pf-ideas button:active:after{background:var(--active)}
+.pf-android main .pf-ideas svg{color:var(--accent)}
+.pf-android main .pf-ideas button:before{display:none}
+.pf-android main .pf-ideas::-webkit-scrollbar{display:none}
+
+/* The permission call to action remains within thumb reach on smaller phones. */
+.pf-android .pf-welcome{
+  display:flex;flex-direction:column;margin:clamp(6px,1.8svh,24px) auto 0;
+  position:relative;isolation:isolate;width:100%;max-width:455px;overflow:hidden;
+  border-radius:32px;background:var(--card);border:1px solid #b5caff32;
+  box-shadow:0 15px 48px #02071942,inset 0 1px #dce5ff1c;
+}
+.pf-android .pf-welcome:after{
+  content:"";position:absolute;pointer-events:none;inset:0;border-radius:inherit;
+  box-shadow:inset 0 1px 1px #fff4,inset 0 0 0 1px #b3bbff12;
+}
+.pf-android .pf-night{position:relative;height:clamp(148px,min(52vw,24svh),229px);overflow:hidden;background:var(--deep)}
+.pf-android .pf-night svg{display:block;width:100%;height:100%}
+.pf-android .pf-night:after{position:absolute;content:"";inset:0;background:linear-gradient(transparent 78%,#121d40a8)}
+.pf-android .pf-welcome-copy{
+  padding:clamp(17px,3.2svh,30px) 20px 11px;text-align:center;display:flex;align-items:center;flex-direction:column;
+}
+.pf-android .pf-welcome-copy h1{font-size:clamp(25px,6.8vw,31px);letter-spacing:-.048em;font-weight:720;line-height:1.18}
+.pf-android .pf-welcome-copy em{font-style:normal;color:var(--accent)}
+.pf-android .pf-welcome-copy p{font-size:14.5px;line-height:1.5;max-width:34ch;letter-spacing:0;text-wrap:balance;margin:10px auto 0}
+.pf-android .pf-welcome .pf-all-photos{
+  background:var(--action);width:100%;min-width:0;min-height:54px;border-radius:18px;margin:clamp(15px,2.7svh,24px) 0 0;
+  font-size:16px;font-weight:640;letter-spacing:-.015em;gap:10px;
+  box-shadow:0 6px 23px #663dea55, inset 0 1px #fff5;
+}
+.pf-android .pf-welcome .pf-local-hint{order:3;display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;margin:4px 0 6px}
+.pf-android .pf-welcome .pf-local-hint svg{color:var(--ok);flex-shrink:0}
+.pf-android .pf-welcome .pf-pick{padding:0 13px;min-height:46px;color:var(--accent);font-weight:600;gap:4px}
+.pf-android .pf-head nav{
+  position:fixed;display:flex;align-items:center;justify-content:space-between;z-index:32;
+  width:min(92vw,460px);bottom:calc(10px + env(safe-area-inset-bottom));left:50%;right:auto;
+  transform:translate3d(-50%,0,0);gap:0;isolation:isolate;
+  border:1px solid var(--line);border-radius:28px;padding:6px;
+  background:linear-gradient(110deg,#25305aaf,#181c3ac9),#0b102c98;box-shadow:0 8px 38px #05081866,inset 0 1px #fff2;
+  backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);
+}
+.pf-android[data-theme=light] .pf-head nav{background:#f8faffed;box-shadow:0 8px 38px #13235121,inset 0 1px #fff9}
+.pf-android .pf-head nav:before{display:none}
+.pf-android .pf-head nav:after{
+  content:"";pointer-events:none;position:absolute;left:6px;top:6px;bottom:6px;width:calc((100% - 12px)/3);z-index:-1;
+  background:linear-gradient(124deg,#7561fd57,#8743ed52);border:1px solid #b4a1ff3d;
+  box-shadow:inset 0 1px 1px #fff2,0 5px 14px #36156a20;border-radius:22px;
+  transform:translate3d(calc(100% * var(--pf-section)),0,0);transition:transform .41s var(--pop);
+}
+.pf-android .pf-head nav button{border:0;line-height:1;padding:0;display:flex;flex-direction:column;justify-content:center;align-items:center;background:none;gap:4px;flex:1;height:54px;min-width:0;font-size:11.5px;color:var(--muted);font-weight:540}
+.pf-android .pf-head nav button span{background:none;height:24px;display:grid;place-items:center}
+.pf-android .pf-head nav button[aria-current]{color:var(--ink);font-weight:630}
+.pf-android .pf-head nav button[aria-current] svg{color:var(--accent);stroke-width:2.2}
+.pf-android:has(main>form input:focus) nav{visibility:hidden}
+
+/* Photo surfaces. Keep the image free of controls except for two corner badges. */
+.pf-android main>.pf-grid,.pf-android main>.pf-albums{margin:14px -1.6vw 20px;gap:7px}
+.pf-android main>.pf-grid:empty{margin:0}
+.pf-android main .pf-grid article{background:linear-gradient(125deg,#20305a,#151934);isolation:isolate}
+.pf-android[data-theme=light] main .pf-grid article{background:#dce1f6}
+.pf-android main .pf-grid:not(.pf-small) article{border-radius:19px}
+.pf-android .pf-grid .pf-photo{position:relative}
+.pf-android .pf-grid .pf-photo:active{transform:scale(.985)}
+.pf-android .pf-photo img:not(.ready){opacity:0}
+.pf-android .pf-grid .pf-heart{width:44px;height:44px}
+.pf-android .pf-grid .pf-heart svg{padding:6px;box-shadow:0 1px 5px #0001}
+.pf-android .pf-indexed,.pf-android .ai-results .ai-reason strong{
+  display:flex;align-items:center;gap:4px;padding:3px 8px;line-height:1.45;font-size:11.5px;
+  color:#fff;font-weight:650;letter-spacing:.015em;font-variant-numeric:tabular-nums;
+  background:#080d26bf;border:1px solid #e6e9ff47;border-radius:20px;pointer-events:none;
+}
+.pf-android .pf-indexed{position:absolute;bottom:11px;left:11px}
+.pf-android .pf-indexed svg{color:#8bf4d3}
+.pf-android .pf-small .pf-indexed{font-size:10px;padding:3px 5px;bottom:6px;left:6px}
+.pf-android .ai-results .ai-reason strong{
+  width:fit-content;margin:0 0 5px;background:#573caee0;box-shadow:inset 0 1px #fff3,0 2px 6px #07092124
+}
+.pf-android .pf-grid.ai-results:not(.pf-single) .ai-reason{
+  padding:35px 11px 0;line-height:1.38;background:linear-gradient(transparent,#070a1bdc 43%,#070a1bfa);
+  -webkit-line-clamp:3;border-bottom-width:11px
+}
+.pf-android .pf-grid.ai-results.pf-single .ai-reason{font-size:15px;line-height:1.42;padding:50px 18px 18px}
+.pf-android .pf-grid.ai-results .ai-reason>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+/* A single tall result shares the viewport with the status rows and fixed bar. */
+@media(min-height:530px){
+  .pf-android main:has(>.pf-single.ai-results){
+    display:flex;flex-direction:column;
+    min-height:calc(100dvh - max(5px,env(safe-area-inset-top)) - env(safe-area-inset-bottom) - 158px);
+  }
+  .pf-android main>.pf-grid.pf-single.ai-results{
+    flex:1 0 180px;width:100%;margin:12px auto 0;max-height:57svh;grid-template-rows:minmax(0,1fr);
+  }
+  .pf-android .pf-grid.pf-single.ai-results .pf-photo,.pf-android .pf-grid.pf-single.ai-results .pf-photo img{
+    position:absolute;inset:0;min-height:0;max-height:100%;height:100%;
+  }
+  .pf-android .pf-grid.pf-single.ai-results .pf-photo img{object-fit:contain}
+}
+.pf-android .pf-grid.ai-results:not(.pf-small) .pf-heart{top:3px;bottom:auto}
+.pf-android .pf-albums button{min-width:0;border:1px solid var(--line);border-radius:20px;background:var(--lens);box-shadow:var(--edge);overflow:hidden}
+.pf-android .pf-albums button img{border-radius:18px}
+.pf-android .pf-albums button strong{color:var(--ink);letter-spacing:-.02em}
+.pf-android .pf-albums button p{font-size:13px;color:var(--dim)}
+.pf-android .pf-empty{
+  border-radius:28px;padding:clamp(35px,8svh,78px) 25px;background:var(--lens);
+  border:1px solid var(--line);box-shadow:var(--edge);margin-top:20px;
+}
+.pf-android .pf-empty>svg{color:var(--accent);width:73px;height:73px;padding:19px;border-radius:24px;
+  background:linear-gradient(130deg,#668aff38,#9956ff33);border:1px solid var(--line);margin-bottom:10px}
+.pf-android .pf-empty h2{font-size:24px;letter-spacing:-.04em}
+.pf-android .pf-empty p{max-width:37ch;line-height:1.5;text-wrap:balance}
+.pf-android .pf-ai [role=alert],.pf-android .pf-ai-sheet [role=alert]{
+  background:#d5557717;border:1px solid #ed7a9c5e;border-radius:16px;
+  color:#ffc9d4;font-size:14px;line-height:1.5;padding:12px 15px;margin-top:12px;overflow-wrap:anywhere;
+}
+.pf-android[data-theme=light] :is(.pf-ai,.pf-ai-sheet) [role=alert]{color:#86223b}
+.pf-android .pf-ai [role=alert] button{min-width:44px;min-height:44px}
+.pf-android .pf-ai p[role=status],.pf-android main>p[role=status]{color:var(--dim);font-size:13.5px;margin:12px 0 0;line-height:1.48}
+.pf-android main>p[role=status] button{font-weight:620;color:var(--accent);min-height:44px}
+.pf-android .ai-meter,.pf-android .ai-wait{background:var(--card);line-height:1.45;box-shadow:var(--edge);font-variant-numeric:tabular-nums}
+.pf-android .ai-meter .ai-row button,.pf-android .pf-ai button.ai-mode,.pf-android .pf-ai>.ai-action{min-height:44px}
+.pf-android .pf-track{position:relative;display:block;margin:13px 0 16px;height:6px;background:#8394dd38;border-radius:10px}
+.pf-android .ai-meter .pf-track{margin:11px 0 4px}
+.pf-android .pf-track .pf-progress{position:absolute;width:100%;height:100%;margin:0;opacity:0}
+.pf-android .pf-track progress::-webkit-progress-value{transition:none}
+.pf-android .pf-track i{display:block;width:100%;height:100%;border-radius:9px;overflow:hidden;
+  transform-origin:left;background:linear-gradient(105deg,#6ac1ff,#8b5cf6 55%,#c9a1ff);
+  box-shadow:0 0 14px #855dff9c;transition:transform .35s cubic-bezier(.15,.83,.3,1)}
+.pf-android .pf-track i:after{content:"";display:block;width:100%;height:100%;background:linear-gradient(105deg,transparent 30%,#fff9,transparent 70%)}
+.pf-android ~ .pf-toast{width:max-content;max-width:90vw;bottom:calc(95px + env(safe-area-inset-bottom));line-height:1.45;font-size:14px;
+  background:#1b2451f5;box-shadow:0 5px 25px #07071659,inset 0 1px #fff1;backdrop-filter:blur(16px);border:1px solid #cedcff33;
+  padding:14px 18px;border-radius:20px;z-index:91}
+
+/* Consistent lower sheets. The editor is a sibling, the AI sheet is a native dialog. */
+.pf-android .pf-shade,.pf-android .pf-ai-sheet::backdrop,.pf-edit.pf-meta{
+  background:#030719a8;backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px)
+}
+.pf-android .pf-shade{place-items:end center}
+.pf-android .pf-shade :is(.pf-options,.pf-copies),.pf-android .pf-ai-sheet>div,.pf-meta.pf-edit>div{
+  width:min(100%,550px);max-width:100%;margin:auto auto 0;border-radius:32px 32px 0 0;
+  border:1px solid #c8d7ff32;background:var(--sheet);color:var(--ink);
+  padding:10px 21px calc(22px + env(safe-area-inset-bottom));box-shadow:inset 0 1px #fff2,0 -10px 46px #06061638;
+}
+.pf-android .pf-shade .pf-options,.pf-android .pf-ai-sheet,.pf-edit.pf-meta>div{max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top)));overscroll-behavior:contain}
+.pf-android .pf-shade .pf-options:before,.pf-android .pf-ai-sheet header:before,.pf-meta.pf-edit>div:before{
+  content:"";display:block;width:40px;height:4px;background:#a5b4db68;border-radius:9px;margin:0 auto 13px
+}
+.pf-android .pf-options .pf-line{margin:0 0 8px}
+.pf-android .pf-options .pf-line h2,.pf-android .pf-ai-sheet h2,.pf-edit h2{font-size:23px;font-weight:675;letter-spacing:-.04em}
+.pf-android .pf-shade .pf-options>button:not(.pf-round):not(.pf-add){border-color:var(--line);font-size:15.5px;line-height:1.4;padding-block:16px}
+.pf-android .pf-shade .pf-options>button[aria-pressed]:before,.pf-android .pf-shade .pf-options>button[aria-pressed]:after{transition:transform .28s var(--pop)}
+.pf-android .pf-options .pf-link{min-height:44px;font-weight:600;letter-spacing:-.01em;font-size:15px}
+.pf-android .pf-options>p{font-size:13px;margin:12px 0 0;line-height:1.52;color:var(--dim)}
+.pf-android .pf-options .pf-add,.pf-android .pf-ai-sheet .pf-add{background:var(--action);min-height:52px;font-weight:640;font-size:16px;border-radius:18px}
+.pf-android .pf-options .pf-round,.pf-android .pf-ai-sheet .pf-round{width:44px;height:44px;min-width:44px}
+.pf-android .pf-ai-sheet>div{padding-top:0}
+.pf-android .pf-ai-sheet header{padding:23px 0 10px}
+.pf-android .pf-ai-sheet p:not(.ai-model,.ai-intro,[role=alert]){color:var(--dim);font-size:14px;line-height:1.55}
+.pf-android .pf-ai-sheet .ai-intro{
+  background:var(--chip);border:1px solid var(--line);border-radius:19px;
+  padding:15px 16px;line-height:1.55;font-size:16px;letter-spacing:-.01em;
+}
+.pf-android .pf-ai-sheet .ai-stay{width:100%;min-height:46px;font-weight:560}
+.pf-android .pf-ai-sheet .ai-languages button{min-height:44px}
+.pf-android .pf-ai-sheet dl>div{padding:16px 3px}
+.pf-android .pf-ai-sheet dl>div:first-child{border-top:none;padding-top:5px}
+.pf-android .pf-ai-sheet dd{font-size:15px;color:var(--ink)}
+.pf-android .pf-ai-sheet .ai-words li{color:var(--dim)}
+.pf-android .pf-ai-sheet .ai-words li:first-child{color:var(--accent)}
+.pf-android .pf-ai-sheet form.ai-access{transition:none}
+.pf-android .pf-ai-sheet input{color:inherit;min-height:49px}
+.pf-android[data-theme=light] .pf-ai-sheet{
+  --ink:#151937;--accent:#5026ac;--chip:#746bff0e;--dim:#4a526e;--line:#39387827;color-scheme:light
+}
+.pf-android[data-theme=light] .pf-ai-sheet :is(input,.ai-languages){background:#464c8b0d}
+.pf-android[data-theme=light] .pf-ai-sheet .ai-languages [aria-pressed=true]{background:#e0d9fc;box-shadow:0 1px 5px #09092510}
+.pf-android .pf-viewer{background:radial-gradient(ellipse at 30% 80%,#171d40,#050712 80%)}
+.pf-android .pf-viewer header{padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+.pf-android .pf-stage>img{animation:none}
+.pf-android .pf-viewer .pf-round,.pf-android .pf-viewer .pf-stage button{
+  background:#121831ad;backdrop-filter:blur(13px);border:1px solid #fff3;color:#fff;width:46px;height:46px;
+}
+.pf-android .pf-viewer .pf-strip button[aria-current] img{outline:2px solid #ddccff}
+.pf-android .pf-viewer footer{margin-bottom:calc(13px + env(safe-area-inset-bottom));padding:13px 15px 13px 18px;
+  border-radius:25px;border:1px solid #bdcbff2e;background:linear-gradient(125deg,#2b3456b8,#151d3dcc);color:#fff}
+.pf-android .pf-viewer footer h2{font-size:17px;font-weight:650;letter-spacing:-.02em}
+.pf-android .pf-viewer footer p{font-size:14px;line-height:1.45;color:#d9e0ff;margin-top:3px}
+.pf-android .pf-viewer footer p.ai-match-full{max-height:17dvh;overflow-y:auto;overscroll-behavior:contain}
+.pf-android .pf-viewer footer .ai-inspect{margin-bottom:-7px}
+.pf-meta.pf-edit{
+  --sheet:linear-gradient(136deg,#172549,#0d132a 65%);--ink:#f7f8ff;--field:#b7c8ff0e;--border:#b8c5ff2a;
+  align-items:end;padding:0;color-scheme:dark;overflow:hidden;font-family:Roboto,"Segoe UI",system-ui,sans-serif;
+}
+.pf-meta.pf-edit[data-theme=light]{--sheet:#f8faff;--ink:#161e38;--field:#788ee610;--border:#6e78bc44;color-scheme:light}
+.pf-meta.pf-edit>div{position:relative;overflow-y:auto;gap:12px}
+.pf-meta.pf-edit h2{position:absolute;top:31px;left:22px;line-height:1.25}
+.pf-meta.pf-edit>div:before{flex:none;margin-bottom:0}
+.pf-meta.pf-edit>div>img{max-height:22dvh;min-height:85px;width:100%;object-fit:contain;background:#03051150}
+.pf-meta.pf-edit>div>strong{font-size:16px;line-height:1.4}
+.pf-meta.pf-edit>div>p{font-size:14px;line-height:1.5;overflow-wrap:anywhere;opacity:.8}
+.pf-meta.pf-edit form{min-width:0;grid-template-columns:100%}
+.pf-meta.pf-edit :is(input,textarea){min-width:0;width:100%;color:inherit;padding:13px 14px;background:var(--field);border:1px solid var(--border);border-radius:15px;font-size:16px}
+.pf-meta.pf-edit :is(input,textarea):focus{outline:2px solid #997bfd;outline-offset:1px}
+.pf-meta.pf-edit button{min-width:46px;min-height:46px;border-radius:15px;background:var(--field);color:inherit;border:1px solid var(--border)}
+.pf-meta.pf-edit form button:first-child{background:linear-gradient(110deg,#5b68f7,#6d28d9);color:white}
+.pf-meta.pf-edit [aria-label="Ta bort"]{color:#fa7196}
+.pf-meta.pf-edit[data-theme=light] [aria-label="Ta bort"]{color:#a41441}
+.pf-android main .pf-ideas button:first-child{background:none}
+.pf-android main .pf-ideas button:first-child:after{background:var(--flare);border-color:#a998ff44}
+
+/* Animated layers use transform and opacity. Highlights and shadows are static. */
+.pf-android.pf .pf-intro {
+  background:radial-gradient(ellipse 75% 45% at 50% 46%,#311f65 0%,#111938 55%,#070b19 95%);
+  gap:15px;overflow:hidden;
+}
+.pf-android .pf-intro img{width:93px;filter:drop-shadow(0 0 25px #ae8aff8a)}
+.pf-android .pf-intro strong{font-size:33px;letter-spacing:-.055em;font-weight:700}
+.pf-android .pf-intro span{bottom:calc(6% + env(safe-area-inset-bottom));font-size:13px;color:#d9defc}
+.pf-android .pf-stardust{position:absolute;width:0;height:0;top:calc(50% - 31px);left:50%;pointer-events:none}
+.pf-android .pf-stardust:after{content:"";position:absolute;inset:-170px;background:radial-gradient(circle,#895bff88,transparent 65%)}
+.pf-android .pf-stardust i{position:absolute;inset:-2px;border-radius:50%;background:#c9afff;box-shadow:0 0 11px 2px #8b5cf6}
+.pf-android .pf-stardust i:nth-child(3n){inset:-1.5px;background:#a5eaff;box-shadow:0 0 13px 3px #548cff}
+.pf-android .pf-stardust i:nth-child(3n+1){inset:-3px;background:white}
+.pf-android .pf-grid article:not(:has(.ready)):after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(112deg,transparent 14%,#a2b3ff1e 40%,#baaaff39 49%,#6593f122 60%,transparent 86%);opacity:.85;
+}
+.pf-android[data-thinking=true] .pf-grid article:has(.ready):after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(112deg,transparent 20%,#657dff2d 40%,#b393ff52 50%,#749eff21 62%,transparent 80%);
+}
+.pf-android.pf-glass main>form[data-working=true]:after{
+  content:"";position:absolute;inset:-2px;pointer-events:none;border-radius:inherit;z-index:-1;
+  box-shadow:inset 0 0 0 2px #a189ff75,0 0 16px #8145fc54,-5px 0 26px #367dff55;
+}
+.pf-android .pf-presence[data-live=true] i:after{content:"";position:absolute;inset:0;background:#b494ff;border-radius:50%}
+.pf-android .pf-presence i{position:relative}
+@media(prefers-reduced-motion:no-preference) {
+  .pf.pf-android .pf-intro{animation:pf-night-exit .35s 1.43s both}
+  .pf-android .pf-intro img{animation:pf-arrive .88s .18s cubic-bezier(.15,.83,.3,1.08) both}
+  .pf-android .pf-intro strong{animation:pf-caption .56s .62s cubic-bezier(.12,.83,.31,1.09) both}
+  .pf-android .pf-stardust i{animation:pf-gather .86s var(--ray-delay) cubic-bezier(.41,.1,.56,1) both}
+  .pf-android .pf-stardust:after{animation:pf-flash 1.4s both}
+  .pf-android .pf-curtain{animation:pf-polar 9s ease-in-out infinite alternate}
+  .pf-android .pf-night-stars{animation:pf-breathe 3s ease-in-out infinite alternate}
+  .pf-android .pf-presence[data-live=true] i:after{animation:pf-ring 1.3s ease-out infinite}
+  .pf-android .pf-grid article:not(:has(.ready)):after,
+  .pf-android .pf-track i:after,
+  .pf-android[data-thinking=true] .pf-grid article:has(.ready):after{animation:pf-scan 1.7s ease-in-out infinite both}
+  .pf-android[data-thinking=true] .pf-grid article:after{animation-delay:var(--pf-stagger,0ms)}
+  .pf-android.pf-glass main>form[data-working=true]:before{animation:pf-breathe 1.08s ease-in-out infinite alternate}
+  .pf-android.pf-glass main>form[data-working=true]:after{animation:pf-current 2.1s ease-in-out infinite}
+  .pf-android main>form[data-working=true] .pf-send :is(svg,img),.pf-android .ai-wait img{animation:pf-orbit 1.18s ease-in-out infinite alternate}
+  .pf-android .pf-grid article:nth-child(-n+12){animation:pf-thumbnail .34s var(--pf-stagger,0ms) cubic-bezier(.17,.8,.27,1.03) backwards}
+  .pf-android .pf-grid img.ready{animation:pf-loaded .25s ease-out backwards}
+  .pf-android .pf-grid .ai-reason,.pf-android .pf-indexed{animation:pf-caption .32s var(--pop) backwards}
+  .pf-android .pf-welcome,.pf-android .pf-empty,.pf-android .pf-ideas{animation:pf-caption .38s cubic-bezier(.15,.8,.22,1) backwards}
+  .pf-android :is(.pf-options,.pf-copies,.pf-ai-sheet[open]),.pf-edit.pf-meta>div{animation:pf-sheet-in .34s cubic-bezier(.18,.83,.23,1.055) backwards}
+  .pf-android .pf-shade,.pf-meta.pf-edit,.pf-android .pf-ai-sheet::backdrop{animation:pf-in .2s backwards}
+  .pf-android .pf-viewer[open]{animation:pf-lightbox .3s cubic-bezier(.14,.81,.3,1.01) backwards}
+  .pf-android .pf-viewer footer,.pf-android ~ .pf-toast{animation:pf-caption .28s var(--pop,cubic-bezier(.14,.81,.22,1.03)) backwards}
+  .pf-android .pf-head nav button[aria-current] svg,.pf-android .pf-heart[aria-pressed=true] svg,
+  .pf-android .pf-round[aria-pressed=true] svg{animation:pf-press .4s ease-out}
+}
+@keyframes pf-night-exit{to{opacity:0}}
+@keyframes pf-gather{
+  0%{opacity:0;transform:rotate(var(--ray-angle)) translate3d(var(--ray-radius),0,0) scale(.5)}
+  30%{opacity:1}72%{opacity:.88}
+  100%{opacity:0;transform:rotate(calc(var(--ray-angle) + 32deg)) translate3d(12px,0,0) scale(.3)}
+}
+@keyframes pf-flash{0%{opacity:0;transform:scale(.52)}56%{opacity:.95;transform:scale(1.02)}100%{opacity:0;transform:scale(1.25)}}
+@keyframes pf-arrive{0%{opacity:0;transform:scale(.32) rotate(-17deg)}66%{opacity:1;transform:scale(1.08) rotate(3deg)}to{opacity:1;transform:none}}
+@keyframes pf-polar{from{opacity:.76;transform:translate3d(-4px,2px,0)}to{opacity:1;transform:translate3d(7px,-3px,0)}}
+@keyframes pf-breathe{from{opacity:.48}to{opacity:1}}
+@keyframes pf-current{0%,100%{opacity:.28;transform:translate3d(-3px,0,0)}50%{opacity:.9;transform:translate3d(3px,0,0)}}
+@keyframes pf-ring{from{opacity:.75;transform:scale(.9)}to{opacity:0;transform:scale(2.6)}}
+@keyframes pf-orbit{from{opacity:.68;transform:scale(.88) rotate(-7deg)}to{opacity:1;transform:scale(1.09) rotate(7deg)}}
+@keyframes pf-scan{0%{transform:translate3d(-105%,0,0)}85%,100%{transform:translate3d(105%,0,0)}}
+@keyframes pf-thumbnail{from{opacity:0;transform:translate3d(0,10px,0) scale(.945)}}
+@keyframes pf-loaded{from{opacity:0;transform:scale(1.025)}}
+@keyframes pf-caption{from{opacity:0;transform:translate3d(0,12px,0)}}
+@keyframes pf-sheet-in{from{opacity:0;transform:translate3d(0,32%,0)}}
+@keyframes pf-lightbox{from{opacity:0;transform:scale(.71)}}
+@keyframes pf-press{0%{transform:scale(.88)}40%{transform:scale(1.16)}70%{transform:scale(.98)}}
+
+/* Respect cutouts, compact phones, landscape and accessibility preferences. */
+@media(max-width:370px){
+  .pf-android .pf-head .pf-brand{font-size:20px;gap:4px}
+  .pf-android .pf-head .pf-brand img{width:29px}
+  .pf-android .pf-head .pf-actions{gap:4px}
+  .pf-android .pf-head .pf-presence{padding:0 9px;font-size:11.5px;gap:5px}
+  .pf-android main .pf-ideas{gap:6px}
+  .pf-android main .pf-ideas button{padding:0 10px;font-size:12px;gap:5px}
+  .pf-android main>form{padding-left:12px;gap:7px}
+  .pf-android .pf-welcome-copy{padding-inline:15px}
+  .pf-android .pf-local-hint{letter-spacing:-.02em}
+  .pf-android .pf-grid.ai-results:not(.pf-single) .ai-reason{font-size:12.5px;padding-inline:9px}
+}
+@media(max-width:344px){
+  .pf-android[data-welcome=false] .pf-head .pf-brand{font-size:18px}
+  .pf-android[data-welcome=false] .pf-head .pf-brand img{width:24px}
+  .pf-android .pf-head .pf-presence{padding-inline:6px}
+  .pf-android .pf-welcome-copy h1{font-size:23px}
+  .pf-android main .pf-ideas button{padding-inline:9px}
+  .pf-android .pf-welcome .pf-local-hint{font-size:11px}
+  .pf-android .pf-ai-sheet>div,.pf-android .pf-shade .pf-options{padding-inline:16px}
+}
+@media(max-height:770px) {
+  .pf-android.pf-glass .pf-head{height:60px}
+  .pf.pf-android main{padding-top:4px}
+  .pf-android .pf-night{height:min(47vw,22svh)}
+  .pf-android main .pf-ideas{margin-block:5px 8px}
+  .pf-android .pf-welcome{margin-top:7px}
+  .pf-android .pf-welcome-copy{padding-block:15px 8px}
+  .pf-android .pf-welcome-copy p{font-size:14px;line-height:1.43;margin-top:8px}
+  .pf-android .pf-welcome .pf-all-photos{margin-top:14px;min-height:50px}
+  .pf-android .pf-welcome .pf-local-hint{margin:0 0 5px}
+}
+@media(max-height:656px) {
+  .pf-android .pf-night{height:clamp(96px,19.5svh,130px)}
+  .pf-android .pf-welcome-copy h1{font-size:23px}
+  .pf-android .pf-welcome-copy{padding-block:12px 6px}
+  .pf-android .pf-welcome-copy p:not(.pf-local-hint){font-size:13px;margin-top:5px;line-height:1.38}
+  .pf-android .pf-head nav{bottom:calc(6px + env(safe-area-inset-bottom));padding-block:4px}
+  .pf-android .pf-head nav button{height:49px;gap:2px}
+  .pf-android .pf-welcome .pf-all-photos{margin-top:12px;min-height:47px}
+  .pf-android .pf-welcome .pf-pick{min-height:44px}
+}
+@media(max-height:589px){
+  .pf-android .pf-welcome-copy p:not(.pf-local-hint){display:none}
+  .pf-android.pf-glass .pf-head{height:53px}
+  .pf-android main .pf-ideas{margin-block:3px}
+  .pf-android .pf-welcome{margin-top:3px}
+  .pf-android .pf-viewer footer h2{font-size:15px}
+}
+@media(max-height:520px) and (min-width:560px){
+  .pf-android[data-welcome=true] main{display:grid;grid-template-columns:1fr 1fr;column-gap:13px}
+  .pf-android[data-welcome=true] main>*{grid-column:1/-1}
+  .pf-android[data-welcome=true] main>form{grid-column:1;grid-row:1}
+  .pf-android[data-welcome=true] main>.pf-ideas{grid-column:2;grid-row:1;margin:0;padding:0}
+  .pf-android .pf-welcome{max-width:740px;flex-direction:row}
+  .pf-android .pf-night{height:auto;flex:1}
+  .pf-android .pf-night svg{position:absolute;inset:0}
+  .pf-android .pf-welcome-copy{flex:1;min-width:290px}
+  .pf-android .pf-viewer[open] header{padding-block:4px}
+  .pf-android .pf-viewer footer{margin-block:4px 6px;padding:4px 12px}
+  .pf-android .pf-viewer footer .ai-inspect{margin:0}
+  .pf-android .pf-viewer .pf-stage button{top:calc(50% - 23px)}
+  .pf-android main>.pf-grid:not(.pf-small,.pf-single){grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:29vw}
+}
+@media(min-width:900px){
+  .pf-android main>.pf-grid,.pf-android main>.pf-albums{margin-inline:0}
+  .pf-android main>.pf-grid.ai-results{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:280px}
+  .pf-android main>.pf-grid.ai-results.pf-single{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}
+}
+@media(prefers-reduced-motion:reduce) {
+  .pf.pf-android *,.pf.pf-android *:before,.pf.pf-android *:after,.pf-meta.pf-edit,.pf-edit *,.pf-android ~ .pf-toast,
+  .pf-android .pf-ai-sheet::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .pf-android button:not(:disabled):active,.pf-edit button:active,.pf-android .pf-link:active{transform:none}
+  .pf-android[data-thinking=true] .pf-grid article:has(.ready):after,.pf-android .pf-track i:after{display:none}
+}
+@media(prefers-reduced-transparency:reduce){
+  .pf.pf-android{--lens:var(--surface);--blur:none}
+  .pf-android .pf-head nav,.pf-android[data-theme=light] .pf-head nav{background:var(--surface)}
+  .pf-android .pf-viewer footer,.pf-android .pf-viewer .pf-stage button{background:#121831}
+}

@@ -1,0 +1,33 @@
+/* Kept on the existing web checkout dialog. No payment controls in the APK. */
+dialog.pf-plan[open] {
+  --tile:#b9cbff0d; --edge:#c6d6ff26; --accent:#d4c2ff; --text:#bfc8e2;
+  background:radial-gradient(ellipse 75% 270px at 85% 0,#6d28d94b,transparent),linear-gradient(145deg,#0f1b3d,#0a1024);
+  border:1px solid var(--edge); color:#f8f8ff; overscroll-behavior:contain;
+  max-height:calc(96dvh - env(safe-area-inset-top)); box-shadow:inset 0 1px #fff2,0 -8px 55px #02041542;
+  padding:22px 23px calc(22px + env(safe-area-inset-bottom));
+}
+dialog.pf-plan[open][data-theme=light] {
+  --tile:#657eff09; --edge:#4453a625; --accent:#5226ae; --text:#45516d;
+  background:linear-gradient(145deg,#edeaff,#fff 60%);color:#161e3a;
+}
+dialog.pf-plan::backdrop {background:#020518b3;backdrop-filter:blur(11px)}
+dialog.pf-plan>button:first-of-type {min-width:46px;min-height:46px;display:grid;place-items:center;border:1px solid var(--edge)}
+dialog.pf-plan>img {width:46px;filter:drop-shadow(0 1px 15px #8b5cf685)}
+dialog.pf-plan h2 {margin-top:16px;letter-spacing:-.043em;font-size:30px}
+dialog.pf-plan p {line-height:1.55;color:var(--text);overflow-wrap:anywhere}
+dialog.pf-plan p[role=alert] {color:inherit;border-left:3px solid #ee6b90;padding-left:12px}
+.pf-plan .pf-plan-summary {margin:20px auto;background:var(--tile);border:1px solid var(--edge);border-radius:22px;padding:17px}
+.pf-plan .pf-plan-summary strong {display:flex;align-items:center;justify-content:space-between;font-size:16px;margin-bottom:5px}
+.pf-plan .pf-plan-summary strong:last-of-type {color:var(--accent)}
+.pf-plan-summary span {font-size:14px;letter-spacing:0;padding:3px 11px;background:#9565ff20;border-radius:20px}
+dialog.pf-plan button {transition:transform .28s cubic-bezier(.2,.82,.24,1.14),opacity .2s}
+dialog.pf-plan button:last-child {width:100%;min-height:52px;border-radius:18px;background:linear-gradient(105deg,#555be4,#6d28d9);box-shadow:inset 0 1px #fff5,0 6px 25px #5732ce3b}
+@media(max-width:850px) {
+  dialog.pf-plan[open] {position:fixed;inset:auto 0 0;width:min(100%,500px);max-width:100%;margin:0 auto;border-radius:32px 32px 0 0;padding-top:10px}
+  dialog.pf-plan[open]::before {margin:0 auto 15px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  dialog.pf-plan[open] {animation:pf-plan-rise .32s cubic-bezier(.2,.85,.25,1.04) both}
+  @keyframes pf-plan-rise {from{opacity:0;transform:translate3d(0,20%,0)}to{opacity:1;transform:none}}
+}
+@media(prefers-reduced-motion:reduce) {dialog.pf-plan button{transition:none}}

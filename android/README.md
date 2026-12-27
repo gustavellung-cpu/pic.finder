@@ -16,6 +16,12 @@ gradle -p android :app:assembleDebug
 
 Debugfilen hamnar i `android/app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions bygger Android-gränssnittet från `src/AndroidLibrary.tsx` till `android/build/web` före Gradle. Kör `npm run android` på nytt efter ändringar i webbgränssnittet och efter Gradle clean. För distribution behövs separat signering med en stabil nyckel. Förvara nycklar utanför repot. Debugsigneringen kan skilja sig mellan byggen. Avinstallation raderar appens lokala data.
 
+## Startskärm och visning
+
+Testappen använder ett midnattsblått tema med tre stjärnor. Tryck på skärmen för att hoppa över den 1,8 sekunder långa introduktionen. Den visas en gång per session och utelämnas när minskad rörelse är aktiv. Under **Inställningar** kan du byta till ljust läge.
+
+Tryck på statusen vid logotypen för att öppna AI-inställningarna. Välj ett sökförslag eller skriv en egen beskrivning. Ett AI-märke på en miniatyr betyder att beskrivningen finns sparad. Öppna en bild för att se hela motiveringen. Svep åt sidan för att byta bild eller dra nedåt för att stänga.
+
 ## Bildåtkomst och synk
 
 Använd Android 10 eller senare och en uppdaterad Android System WebView. Android-appen, GitHub Pages och Render har separata bibliotek.
@@ -31,7 +37,7 @@ Använd Android 10 eller senare och en uppdaterad Android System WebView. Androi
 
 **Molnanalys kostar API-krediter** och kräver en separat aktivering.
 
-1. Tryck på **Aktivera AI-sökning**. Välj analysläge och ange PicFinders åtkomstkod. Ange aldrig en API-nyckel. Koden ligger endast i minnet under sessionen.
+1. Tryck på **Lokal AI** i sidhuvudet eller **Aktivera AI-sökning** i biblioteket. Välj analysläge och ange PicFinders åtkomstkod. Ange aldrig en API-nyckel. Koden ligger endast i minnet under sessionen.
 2. Välj **Analysera … bilder** för att läsa omfattningen och bekräfta kostnaden för redan importerade bilder. Synk eller mappval startar aldrig molnanalys automatiskt. Under en aktiv AI-session analyseras manuellt valda bilder automatiskt om kön är ledig och inte pausad.
 3. Två bilder i taget får en beskrivning. **Pausa** stoppar nya försändelser. Redan skickade jobb kan slutföras och kosta krediter. Vid omstart sparas kön men du behöver aktivera AI igen och välja **Återuppta**. Appen skickar inga nya jobb medan den är stängd. OpenAI kan fortsätta på redan accepterade jobb. Giltiga jobbkvitton används för att hämta resultat utan att skicka samma bild igen. Ett förlorat eller utgånget kvitto kräver ett nytt godkännande.
 4. Skriv exempelvis ”person med blå keps i bakgrunden”, ”kvitto på skridskor” eller ”kväll vid havet med vänner”. Den lokala förhandsvisningen körs medan du skriver. Tryck på sökknappen för AI-rangordning av de färdiga beskrivningarna i aktuell vy. Varje träff har en poäng och en svensk motivering.
@@ -63,8 +69,11 @@ Med Chrome och Playwright installerade kan du också köra följande efter `npm 
 
 ```sh
 node android/tests/ui.mjs
+node android/tests/motion.mjs
 node android/tests/library.mjs
 node android/tests/library.mjs 3001
 ```
 
 Testerna använder lokala bildfiler eller syntetiska poster. De kontrollerar bland annat uppgradering av äldre bibliotek, paus, återupptagning, export, radering och sökning i stora bibliotek under pågående analys. Skärmbilder sparas under `android/build/checks`. Testerna mäter inte hur väl OpenAI tolkar nya fotografier.
+
+`motion.mjs` provar introduktionen, små mobilskärmar, liggande läge, gester, statusindikatorer, båda färgtemana och minskad rörelse. För att prova egna testbilder kan du ange fyra lokala JPEG-sökvägar efter skriptnamnet. Alla nätverksanrop fångas upp i webbläsartesterna.

@@ -123,6 +123,13 @@ try {
     await until('document.body.innerText.includes("Välj bilder")');
     await focused();
     await screen('home');
+    assert.ok(await evaluate(`(() => {
+      const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+      const nav = bounds('.pf-head nav'), cta = bounds('.pf-welcome .pf-all-photos');
+      return cta.height >= 44 && cta.bottom <= nav.top && nav.bottom <= innerHeight+1 &&
+        bounds('.pf-brand').right <= bounds('.pf-presence').left+1 && document.documentElement.scrollWidth <= innerWidth;
+    })()`), 'The native home screen must fit between the system bars');
+    console.log('Home layout and full-library permission button verified in the installed app.');
     await evaluate(`(() => {
       window.checkCalls = [];
       window.fetch = async (url, options) => {
@@ -178,6 +185,9 @@ try {
     await until('document.querySelector(".ai-reason")');
     assert.deepEqual(await evaluate('window.checkCalls'), ['session','describe','match']);
     await screen('match');
+    assert.ok(await evaluate(`document.querySelector('.ai-reason').innerText.includes('96/100') &&
+      document.querySelector('.ai-reason').getBoundingClientRect().bottom <= document.querySelector('.pf-head nav').getBoundingClientRect().top+1`),
+      'The score and explanation must clear the navigation bar');
     await click('.pf-photo');
     await click('.ai-inspect');
     await until('document.querySelector(".ai-intro")?.textContent.includes("kvitto")');
@@ -185,6 +195,9 @@ try {
     await screen('description');
     adb('shell', 'input', 'keyevent', '4');
     await until('!document.querySelector(".pf-ai-sheet") && document.querySelector(".pf-viewer[open]")');
+    adb('shell','input','swipe','360','540','365','1000','320');
+    await until('!document.querySelector(".pf-viewer[open]")');
+    console.log('Android swipe down closed the full-screen image.');
     console.log('APK passed synthetic import, mocked description, match, details and Android back.');
   }
 } catch (error) {

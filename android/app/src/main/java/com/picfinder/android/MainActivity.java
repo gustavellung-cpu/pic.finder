@@ -39,9 +39,9 @@ public final class MainActivity extends ComponentActivity {
         super.onCreate(state);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         gallery = new WebView(this);
-        gallery.setBackgroundColor(0xff090d20);
+        gallery.setBackgroundColor(getColor(R.color.night));
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xff090d20);
+        frame.setBackgroundColor(getColor(R.color.night));
         frame.addView(gallery);
         ViewCompat.setOnApplyWindowInsetsListener(frame, (v, bars) -> {
             Insets safe = bars.getInsets(WindowInsetsCompat.Type.systemBars()

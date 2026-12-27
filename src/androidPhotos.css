@@ -5,19 +5,8 @@
 .pf-android .pf-ai-sheet .ai-stay{width:100%;margin-top:5px}
 .pf-android .pf-add.pf-all-photos{margin:12px auto 0;min-height:52px;padding:0 24px;min-width:215px;
   border:1px solid #ffffff3d;background:linear-gradient(112deg,#416bf1,#7745dd);box-shadow:0 8px 26px #4938df45,inset 0 1px #fff3;color:#fff}
-.pf-android .pf-empty p.pf-local-hint,.pf-android .pf-ai .pf-local-hint{margin:10px auto 3px;text-align:center;max-width:275px;line-height:1.4;font-size:12px;color:var(--dim)}
 .pf-android .ai-scan .ai-row button{color:var(--accent)}
 .pf-android .ai-meter small{display:block;color:var(--dim);margin-top:8px;font-size:12px}
-.pf-android.pf-glass[data-welcome=true] .pf-empty{padding-top:clamp(8px,2svh,24px);gap:7px}
-.pf-android.pf-glass[data-welcome=true] .pf-deck{width:min(70vw,30svh,320px);margin-bottom:5px}
-.pf-android.pf-glass .pf-empty .pf-local-hint{margin:3px auto 0}
-@media(max-height:740px){
-  .pf-android.pf-glass[data-welcome=true] .pf-deck{width:min(65vw,23svh)}
-  .pf-android.pf-glass[data-welcome=true] .pf-empty>p:not(.pf-local-hint){display:none}
-}
-@media(max-height:605px){
-  .pf-android.pf-glass[data-welcome=true] .pf-deck{display:none}
-}
 .pf-android .pf-ai{margin:8px 0 0;font-size:13px;color:var(--dim)}
 .pf-android .ai-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .pf-android .ai-row button,.pf-android .ai-inspect{min-height:44px;font-weight:600;letter-spacing:-.01em;gap:6px}
@@ -28,7 +17,7 @@
   background:linear-gradient(112deg,var(--halo),var(--flare));color:var(--ink);font-weight:550;font-size:14px}
 .pf-android .ai-meter progress{margin:12px 0 1px}
 .pf-android .ai-wait{display:flex;align-items:center;gap:12px}
-.pf-android .ai-wait img{width:26px;animation:pf-shimmer .85s ease-in-out infinite alternate}
+.pf-android .ai-wait img{width:26px;}
 .pf-android .ai-error{display:flex;align-items:center;padding:8px 0 8px 12px;gap:10px;background:#fc768015;border-radius:16px;justify-content:space-between;color:var(--ink)}
 .pf-android .ai-error button{height:44px;min-width:44px}
 .pf-android .ai-results{margin-top:13px}
@@ -84,10 +73,4 @@ body:has(.pf-ai-sheet[open]){overflow:hidden}
   .pf-android .pf-viewer footer{margin:3px 10px 6px;padding:4px 14px}
   .pf-android .pf-viewer footer h2,.pf-android .pf-viewer footer p{display:none}
   .pf-android .pf-viewer header{padding-block:3px}
-}
-@media(prefers-reduced-motion:no-preference){
-  .pf-android .pf-ai-sheet[open]{animation:pf-sheet .32s cubic-bezier(.15,.83,.29,1.04) both}
-}
-@media(prefers-reduced-motion:reduce){
-  .pf-android .ai-wait img{animation:none}
 }

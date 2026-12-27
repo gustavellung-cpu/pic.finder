@@ -1,5 +1,5 @@
 <resources>
-    <color name="night">#090D20</color>
+    <color name="night">#070B19</color>
     <style name="Theme.PicFinder" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
         <item name="android:statusBarColor">@color/night</item>
