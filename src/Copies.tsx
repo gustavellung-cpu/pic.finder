@@ -1,3 +1,4 @@
+import {StoredPhoto} from './StoredPhoto';
 import React from 'react';
 import {X} from 'lucide-react';
 import type {IndexedAsset} from './services/picfinderEngine';
@@ -17,7 +18,7 @@ export function Copies({sets,close,remove}:{sets:IndexedAsset[][];close:()=>void
     <p>{sets.length?'Välj vilka kopior du vill ta bort ur PicFinder. En bild i varje grupp sparas alltid.':'Inga identiska kopior hittades.'}</p>
     {sets.map(group=><div key={group[0].duplicateGroup}>
       {group.map((a,i)=><label key={a.localIdentifier}>
-        <img alt="" src={a.thumbnailUrl||a.imageUrl} loading="lazy"/>
+        <StoredPhoto alt="" src={a.thumbnailUrl||a.imageUrl} loading="lazy"/>
         <span>{a.title}{a.isFavorite?' ♥':''}<small>{[a.personOrPet,a.albumCategory].filter(Boolean).join(' · ')}</small></span>
         {i===0?<strong>Sparas</strong>:<input type="checkbox" checked={ids.includes(a.localIdentifier)}
           onChange={e=>set(e.target.checked?[...ids,a.localIdentifier]:ids.filter(id=>id!==a.localIdentifier))}/>}

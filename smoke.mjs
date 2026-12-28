@@ -21,6 +21,20 @@ try {
  assert.equal((await post('/api/payments/owner/claim')).status,409);
  assert.ok([401,403].includes((await fetch(base+'/api/payments/revenue')).status));
  assert.ok((await (await fetch(base+'/')).text()).includes('PicFinder'));
+ const demo=await (await fetch(base+'/test/')).text();
+ assert.match(demo,/PicFinder · Webbtest/);
+ assert.match(demo,/Content-Security-Policy/);
+ const [,bundle]=demo.match(/src="\.\/(assets\/index-[\w-]+\.js)"/)||[];
+ assert.ok(bundle);
+ const code=await (await fetch(base+'/test/'+bundle)).text();
+ assert.match(code,/test\.picfinder_library_db/);
+ assert.doesNotMatch(code,/\/v1\/photos\/|api\.openai\.com|\/api\/payments\/|Åtkomstkod till PicFinder/);
+ const manifest=await (await fetch(base+'/test/manifest.webmanifest')).json();
+ assert.equal(manifest.start_url,'./');
+ assert.equal(manifest.scope,'./');
+ for(const name of ['apple-touch-icon.png',...manifest.icons.map(icon=>icon.src)]){
+   assert.match((await fetch(base+'/test/'+name)).headers.get('content-type'),/^image\/png/);
+ }
  const status=await fetch(base+'/api/access',{headers:{cookie:'isPro=true'}});
  assert.equal((await status.json()).isPro,false);
  assert.match(status.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Lax/);

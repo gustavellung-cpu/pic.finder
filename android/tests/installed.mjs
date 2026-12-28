@@ -84,7 +84,36 @@ async function click(selector) {
 try {
   await until('document.querySelector(".pf-android .ai-mode") && !document.querySelector(".pf-intro")');
   await delay(450);
-  if (process.argv[2] === 'restart') {
+  if (process.argv[2] === 'media' || process.argv[2] === 'revoked') {
+    assert.equal(await evaluate('!!window.PicFinderPhotos'), true, 'Missing trusted library bridge');
+    await evaluate("window.photoCalls=0;window.fetch=async (url)=>{if(String(url).includes('/v1/photos/'))window.photoCalls++;throw new Error('Offline test')}");
+    if (process.argv[2] === 'media') {
+      await until('document.querySelector(".pf-all-photos") && !document.querySelector(".pf-all-photos").disabled');
+      await click('.pf-all-photos');
+      let button;
+      for (let i=0; i<10 && !button; i++) {
+        await delay(800);
+        const dump = adb('shell', 'uiautomator', 'dump', '/sdcard/picfinder-permissions.xml').toString();
+        if (!dump.includes('dumped')) continue;
+        const xml = adb('shell', 'cat', '/sdcard/picfinder-permissions.xml').toString();
+        button = xml.match(/resource-id="[^"]+:id\/permission_allow_all_button"[^>]+bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+          ?? xml.match(/text="Allow all(?: photos)?"[^>]+bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+        if (!button && i === 9) console.log(xml.match(/(?:text|resource-id)="[^"]+"/g));
+      }
+      assert.ok(button, 'Full Android permission choice should be offered');
+      await screen('permission');
+      const [,x,y,r,b] = button.map(Number);
+      adb('shell', 'input', 'tap', String((x+r)>>1), String((y+b)>>1));
+      await until('document.body.innerText.includes("Synka") && !document.querySelector(".ai-scan")');
+    } else await until('document.body.innerText.includes("Bildåtkomst saknas")');
+    await until('Array.from(document.querySelectorAll(".pf-photo img")).some(i=>i.alt.startsWith("PicFinderTest") && i.naturalWidth===360)');
+    assert.equal(await evaluate('Array.from(document.querySelectorAll(".pf-photo img")).filter(i=>i.alt.startsWith("PicFinderTest")).length'), 1);
+    await evaluate('Array.from(document.querySelectorAll(".pf-photo img")).find(i=>i.alt.startsWith("PicFinderTest")).click()');
+    await until('Array.from(document.querySelectorAll(".pf-viewer img")).some(i=>i.naturalWidth===2048)');
+    assert.equal(await evaluate('window.photoCalls'), 0);
+    await screen(process.argv[2]);
+    console.log('Full MediaStore fixture, duplicate suppression, 360/2048 px local copies, no cloud requests. Phase ' + process.argv[2]);
+  } else if (process.argv[2] === 'restart') {
     await until('document.body.innerText.includes("1 bild beskriven") && document.body.innerText.includes("Aktivera AI-sökning")');
     await click('.pf-photo');
     await click('.ai-inspect');
@@ -94,6 +123,13 @@ try {
     await until('document.body.innerText.includes("Välj bilder")');
     await focused();
     await screen('home');
+    assert.ok(await evaluate(`(() => {
+      const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+      const nav = bounds('.pf-head nav'), cta = bounds('.pf-welcome .pf-all-photos');
+      return cta.height >= 44 && cta.bottom <= nav.top && nav.bottom <= innerHeight+1 &&
+        bounds('.pf-brand').right <= bounds('.pf-presence').left+1 && document.documentElement.scrollWidth <= innerWidth;
+    })()`), 'The native home screen must fit between the system bars');
+    console.log('Home layout and full-library permission button verified in the installed app.');
     await evaluate(`(() => {
       window.checkCalls = [];
       window.fetch = async (url, options) => {
@@ -101,13 +137,13 @@ try {
         const body = JSON.parse(options.body);
         window.checkCalls.push(method);
         let json;
-        if (method === 'session') json = {model:'gpt-6.3-astra', effort:'xhigh'};
+        if (method === 'session') json = {model:'gpt-6.3-astra', mode:'persistent', v:2};
         if (method === 'describe' && body.jpeg.startsWith('/9j/')) json = {
-          image_id:body.image_id, full_description_sv:'Ett kvitto från en matbutik ligger på ett blått underlag. På kvittot står det bröd, äpplen och mjölk.',
-          full_description_en:'A grocery receipt on a blue surface lists bread, apples and milk.',
-          people_and_subjects:'Inga synliga personer eller djur.', objects_and_details:'Ljust papper med mörk text, varor och priser.',
-          setting_and_time:'Fotograferat ovanifrån.', category_and_mood:'Inköp och vardag',
-          visible_text_ocr:'TORGET 94 kr', search_keywords:'kvitto receipt mat grocery torget butik store papper paper blå blue bröd bread mjölk milk äpplen apples'.split(' ')
+          image_id:body.image_id, deep_scene_description_sv:'Ett kvitto från en matbutik ligger på ett blått underlag. På kvittot står det bröd, äpplen och mjölk.',
+          deep_scene_description_en:'A grocery receipt on a blue surface lists bread, apples and milk.',
+          people_and_appearance:'Inga synliga personer eller djur.', foreground_and_background_details:'Ljust papper med mörk text, varor och priser.',
+          place_weather_and_time:'Fotograferat ovanifrån.', colors_and_visual_style:'Inköp och vardag',
+          all_visible_text_ocr:'TORGET 94 kr', exhaustive_search_terms:'kvitto receipt mat grocery torget butik store papper paper blå blue bröd bread mjölk milk äpplen apples pris price milkcarton inköp livsmedel matkasse kvittot receiptpaper varor items radbelopp kr lista vardag inköpslista'.split(' ')
         };
         if (method === 'match' && body.descriptions.length === 1 && !options.body.includes('base64')) json = [{
           image_id:body.descriptions[0].image_id, relevance_score:96, match_reason_sv:'kvitto med matvaror och priser'
@@ -149,6 +185,9 @@ try {
     await until('document.querySelector(".ai-reason")');
     assert.deepEqual(await evaluate('window.checkCalls'), ['session','describe','match']);
     await screen('match');
+    assert.ok(await evaluate(`document.querySelector('.ai-reason').innerText.includes('96/100') &&
+      document.querySelector('.ai-reason').getBoundingClientRect().bottom <= document.querySelector('.pf-head nav').getBoundingClientRect().top+1`),
+      'The score and explanation must clear the navigation bar');
     await click('.pf-photo');
     await click('.ai-inspect');
     await until('document.querySelector(".ai-intro")?.textContent.includes("kvitto")');
@@ -156,6 +195,9 @@ try {
     await screen('description');
     adb('shell', 'input', 'keyevent', '4');
     await until('!document.querySelector(".pf-ai-sheet") && document.querySelector(".pf-viewer[open]")');
+    adb('shell','input','swipe','360','540','365','1000','320');
+    await until('!document.querySelector(".pf-viewer[open]")');
+    console.log('Android swipe down closed the full-screen image.');
     console.log('APK passed synthetic import, mocked description, match, details and Android back.');
   }
 } catch (error) {

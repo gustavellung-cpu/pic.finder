@@ -17,8 +17,6 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.*;
 import java.util.Collections;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 
 public final class MainActivity extends ComponentActivity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
@@ -26,7 +24,8 @@ public final class MainActivity extends ComponentActivity {
     private static final String PHOTOS = "https://picfinder-gfiq.onrender.com/v1/photos/";
     private WebView gallery;
     private ValueCallback<Uri[]> pending;
-    private String backup;
+    private LibraryExport backup;
+    private PhotoLibraryBridge library;
 
     private final ActivityResultLauncher<PickVisualMediaRequest> picker =
         registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(100), uris -> {
@@ -35,28 +34,14 @@ public final class MainActivity extends ComponentActivity {
             pending.onReceiveValue(photos.length == 0 ? null : photos);
             pending = null;
         });
-    private final ActivityResultLauncher<String> save =
-        registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), uri -> {
-            String content = backup;
-            backup = null;
-            if (uri == null || content == null) return;
-            new Thread(() -> {
-                try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                    if (out == null) throw new java.io.IOException();
-                    out.write(content.getBytes(StandardCharsets.UTF_8));
-                } catch (Exception ex) {
-                    runOnUiThread(() -> Toast.makeText(this, "Kunde inte spara kopian", Toast.LENGTH_LONG).show());
-                }
-            }).start();
-        });
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         gallery = new WebView(this);
-        gallery.setBackgroundColor(0xff090d20);
+        gallery.setBackgroundColor(getColor(R.color.night));
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xff090d20);
+        frame.setBackgroundColor(getColor(R.color.night));
         frame.addView(gallery);
         ViewCompat.setOnApplyWindowInsetsListener(frame, (v, bars) -> {
             Insets safe = bars.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -69,6 +54,7 @@ public final class MainActivity extends ComponentActivity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
@@ -83,7 +69,7 @@ public final class MainActivity extends ComponentActivity {
                 if (!request.isForMainFrame()
                     && ("POST".equals(request.getMethod()) || "OPTIONS".equals(request.getMethod()))
                     && ((PHOTOS + "session").equals(u.toString()) || (PHOTOS + "describe").equals(u.toString())
-                        || (PHOTOS + "match").equals(u.toString()))) return null;
+                        || (PHOTOS + "result").equals(u.toString()) || (PHOTOS + "match").equals(u.toString()))) return null;
                 if ("https".equals(u.getScheme()) && "GET".equals(request.getMethod())
                    && ("cdn.jsdelivr.net".equals(u.getHost()) || "storage.googleapis.com".equals(u.getHost())))
                     return null;
@@ -103,11 +89,16 @@ public final class MainActivity extends ComponentActivity {
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            library = new PhotoLibraryBridge(this);
+            WebViewCompat.addWebMessageListener(gallery, "PicFinderPhotos", Collections.singleton(ORIGIN),
+                (view, message, origin, mainFrame, reply) -> {
+                    if (mainFrame && HOME.equals(view.getUrl()) && ORIGIN.equals(origin.toString()))
+                        library.receive(message.getData(), reply);
+                });
+            backup = new LibraryExport(this);
             WebViewCompat.addWebMessageListener(gallery, "PicFinderExport", Collections.singleton(ORIGIN),
                 (view, message, origin, mainFrame, reply) -> {
-                    if (!mainFrame || backup != null || !HOME.equals(view.getUrl())) return;
-                    backup = message.getData();
-                    if (backup != null) save.launch("PicFinder-bibliotek.json");
+                    if (mainFrame && HOME.equals(view.getUrl())) backup.receive(message.getData(), reply);
                 });
         }
         gallery.setWebChromeClient(new WebChromeClient() {
@@ -132,6 +123,8 @@ public final class MainActivity extends ComponentActivity {
     @Override protected void onDestroy() {
         if (pending != null) pending.onReceiveValue(null);
         pending = null;
+        if (library != null) library.close();
+        if (backup != null) backup.close();
         gallery.destroy();
         super.onDestroy();
     }

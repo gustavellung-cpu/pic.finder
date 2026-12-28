@@ -9,10 +9,46 @@ export const textLimits = {
   visible_text_ocr: 12000,
   category_and_mood: 700,
 } as const;
-export type PhotoDescription = Record<keyof typeof textLimits, string> & {
+export type LegacyDescription = Record<keyof typeof textLimits, string> & {
   image_id: string;
   search_keywords: string[];
 };
+export type AstraMode = 'persistent' | 'xhigh';
+export const deepLimits = {
+  deep_scene_description_sv: 6000,
+  deep_scene_description_en: 6000,
+  foreground_and_background_details: 4500,
+  people_and_appearance: 4000,
+  all_visible_text_ocr: 16000,
+  place_weather_and_time: 1800,
+  colors_and_visual_style: 1800,
+} as const;
+export type DeepDescription = Record<keyof typeof deepLimits, string> & {
+  image_id: string;
+  exhaustive_search_terms: string[];
+};
+export type PhotoDescription = LegacyDescription | DeepDescription;
+const deepFields = ['image_id', ...Object.keys(deepLimits), 'exhaustive_search_terms'];
+
+// Read only the explicit count line, never numbers printed on clothes or in OCR.
+export function describedPeople(doc: PhotoDescription) {
+  const text = summary(doc).people_and_subjects;
+  const counts = /^\s*(\d{1,4}) person(?:er)? totalt, varav (\d{1,4}) delvis synliga?\b/i.exec(text);
+  if (!counts || Number(counts[2]) > Number(counts[1])) return;
+  return {total: Number(counts[1]), partial: Number(counts[2])};
+}
+
+// Keep original documents intact on disk and on the wire, including v1 imports.
+export function summary(doc: PhotoDescription): LegacyDescription {
+  if ('full_description_sv' in doc) return doc;
+  return {
+    image_id: doc.image_id, full_description_sv: doc.deep_scene_description_sv,
+    full_description_en: doc.deep_scene_description_en, people_and_subjects: doc.people_and_appearance,
+    objects_and_details: doc.foreground_and_background_details, setting_and_time: doc.place_weather_and_time,
+    visible_text_ocr: doc.all_visible_text_ocr, category_and_mood: doc.colors_and_visual_style,
+    search_keywords: doc.exhaustive_search_terms,
+  };
+}
 export interface PhotoMatch {
   image_id: string;
   relevance_score: number;
@@ -25,7 +61,7 @@ export const MAX_INDEX_BYTES = 192 * 1024;
 export const MAX_QUERY = 500;
 export const MAX_REASON = 140;
 export const MAX_KEYWORD = 80;
-export const MAX_EDGE = 1536;
+export const MAX_EDGE = 2048;
 const fields = ['image_id', ...Object.keys(textLimits), 'search_keywords'];
 const matchFields = ['image_id', 'relevance_score', 'match_reason_sv'];
 
@@ -39,7 +75,18 @@ export function validImageId(v: unknown): v is string {
 function validText(v: unknown, limit: number, optional = false): v is string {
   return typeof v === 'string' && (optional || !!v.trim()) && v.length <= limit;
 }
+export function isDeepDescription(v: unknown, expected?: string): v is DeepDescription {
+  if (!exactKeys(v, deepFields) || !validImageId(v.image_id)
+      || (expected !== undefined && v.image_id !== expected)) return false;
+  if (!Object.entries(deepLimits).every(([key, limit]) =>
+    validText(v[key], limit, key === 'all_visible_text_ocr'))) return false;
+  const keys = v.exhaustive_search_terms;
+  return Array.isArray(keys) && keys.length >= 30 && keys.length <= 50
+    && keys.every(k => validText(k, MAX_KEYWORD))
+    && new Set(keys.map(k => k.trim().replace(/\s+/g,' ').toLowerCase().normalize('NFC'))).size === keys.length;
+}
 export function isPhotoDescription(v: unknown, expected?: string): v is PhotoDescription {
+  if (isDeepDescription(v, expected)) return true;
   if (!exactKeys(v, fields) || !validImageId(v.image_id)
       || (expected !== undefined && v.image_id !== expected)) return false;
   if (!Object.entries(textLimits).every(([key, limit]) =>

@@ -1,13 +1,14 @@
 import {computeScaledDimensions} from './libraryStorage';
-import {isPhotoDescription, MAX_CANDIDATES, MAX_EDGE, readPhotoMatches, validSearchBody} from './photoDescriptions';
+import {isDeepDescription, MAX_CANDIDATES, MAX_EDGE, readPhotoMatches, validSearchBody, type AstraMode} from './photoDescriptions';
+import {photoData} from './photoStore';
 import {selectFromLibrary, type PhotoSelection} from './photoSelection';
 
 const endpoint = 'https://picfinder-gfiq.onrender.com/v1/photos/';
 export class PhotoError extends Error {
-  constructor(message: string, readonly unauthorized = false) { super(message); }
+  constructor(message: string, readonly unauthorized = false, readonly expired = false) { super(message); }
 }
 
-async function post(route: 'session' | 'describe' | 'match', body: object, code: string, signal: AbortSignal) {
+async function post(route: 'session' | 'describe' | 'match' | 'result', body: object, code: string, signal: AbortSignal) {
   if (!code || signal.aborted) throw new DOMException('Avbruten', 'AbortError');
   const controller = new AbortController();
   const stop = () => controller.abort();
@@ -22,6 +23,7 @@ async function post(route: 'session' | 'describe' | 'match', body: object, code:
     });
     const data: unknown = await response.json().catch(() => null);
     if (response.status === 401) throw new PhotoError('Kontrollera din åtkomstkod till PicFinder.', true);
+    if (response.status === 410 || response.status === 422) throw new PhotoError('Jobbet gick inte att slutföra eller hämta. En ny analys kan kosta krediter.', false, true);
     if (response.status === 402) throw new PhotoError('Dagens fria AI-sökningar är slut. Du kan fortsätta söka lokalt.');
     if (response.status === 429) throw new PhotoError((data as {code?: string})?.code === 'OPENAI_QUOTA'
       ? 'Serverns API-krediter är slut. Välj lokal sökning.' : 'För många försök. Vänta en stund.');
@@ -38,17 +40,19 @@ async function post(route: 'session' | 'describe' | 'match', body: object, code:
   }
 }
 
-export async function connectPhotos(code: string, signal: AbortSignal) {
+export async function connectPhotos(code: string, signal: AbortSignal, mode: AstraMode) {
   if (!code.trim() || /^(sk[-_]|pk_|rk_|whsec_|Bearer |OPENAI_)/i.test(code)) {
     throw new PhotoError('Använd bara PicFinders åtkomstkod. Ange aldrig en API-nyckel.');
   }
-  const data = await post('session', {}, code, signal) as {model?: string; effort?: string};
-  if (data.model !== 'gpt-6.3-astra' || data.effort !== 'xhigh') throw new PhotoError('Den här versionen kräver GPT-6.3 Astra med xhigh.');
+  const data = await post('session', {v: 2, mode}, code, signal) as {v?: number; model?: string; mode?: string};
+  if (data.v !== 2 || data.model !== 'gpt-6.3-astra' || data.mode !== mode)
+    throw new PhotoError('Servern bekräftade inte valt Astra-läge. Fortsätt lokalt tills servern är uppdaterad.');
 }
 
 // Canvas deliberately strips EXIF/GPS, even for small photos that the library
 // retained in their original format. Avoid uploading originals and filenames.
 export async function preparePhotoJpeg(source: string) {
+  source = await photoData(source);
   if (!source.startsWith('data:image/')) throw new PhotoError('Bilden är inte sparad på enheten.');
   const image = new Image();
   image.src = source;
@@ -68,10 +72,36 @@ export async function preparePhotoJpeg(source: string) {
   return result.split(',')[1];
 }
 
-export async function requestDescription(id: string, source: string, code: string, signal: AbortSignal) {
-  const jpeg = await preparePhotoJpeg(source);
-  const result = await post('describe', {image_id: id, jpeg}, code, signal);
-  if (!isPhotoDescription(result, id)) throw new PhotoError('Beskrivningen var ofullständig. Bilden kan analyseras igen.');
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const stop = () => { clearTimeout(timer); reject(new DOMException('Avbruten', 'AbortError')); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms);
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, {once: true});
+  });
+}
+async function finish(data: unknown, code: string, signal: AbortSignal,
+  saveTicket?: (ticket: string) => Promise<void>, previous?: string) {
+  let interval = previous ? 0 : 1600;
+  while (data && typeof data === 'object' && 'ticket' in data) {
+    const ticket = data.ticket;
+    if (typeof ticket !== 'string' || ticket.length > 24000 || !ticket.length) throw new PhotoError('Ogiltigt jobbkvitto.');
+    if (ticket !== previous) await saveTicket?.(ticket);
+    previous = ticket;
+    await wait(interval, signal);
+    data = await post('result', {ticket}, code, signal);
+    interval = Math.min(15000, Math.max(2000, interval * 1.5));
+  }
+  return data;
+}
+
+export async function requestDescription(id: string, source: string, code: string, signal: AbortSignal,
+  mode: AstraMode, saveTicket: (ticket: string) => Promise<void>, ticket?: string) {
+  const first = ticket ? {ticket} : await post('describe', {
+    v: 2, mode, image_id: id, jpeg: await preparePhotoJpeg(source),
+  }, code, signal);
+  const result = await finish(first, code, signal, saveTicket, ticket);
+  if (!isDeepDescription(result, id)) throw new PhotoError('Beskrivningen var ofullständig. Bilden kan analyseras igen.', false, true);
   return result;
 }
 
@@ -108,12 +138,12 @@ async function shortlist(query: string, ids: string[], signal: AbortSignal): Pro
   }
 }
 
-export async function requestMatches(query: string, ids: string[], code: string, signal: AbortSignal) {
+export async function requestMatches(query: string, ids: string[], code: string, signal: AbortSignal, mode: AstraMode) {
   const {descriptions, indexed} = await shortlist(query, ids, signal);
   if (signal.aborted) throw new DOMException('Avbruten', 'AbortError');
   if (!descriptions.length) throw new PhotoError('Analysera bilderna först, eller välj lokal sökning.');
   if (!validSearchBody({query, descriptions})) throw new PhotoError('Kontrollera sökfrågan och de sparade beskrivningarna.');
-  const raw = await post('match', {query, descriptions}, code, signal);
+  const raw = await finish(await post('match', {v: 2, mode, query, descriptions}, code, signal), code, signal);
   try {
     return {
       matches: readPhotoMatches(raw, new Set(descriptions.map(d => d.image_id))),

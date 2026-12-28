@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import {OpenAIClient} from '../../openai.ts';
 import {describePhoto, matchPhotos, validPhotoInput} from './photoAI.server.ts';
-import {isPhotoDescription, MAX_CANDIDATES, MAX_INDEX_BYTES, readPhotoMatches, validSearchBody, type PhotoDescription} from './photoDescriptions.ts';
+import {isPhotoDescription, MAX_CANDIDATES, MAX_INDEX_BYTES, readPhotoMatches, validSearchBody, type LegacyDescription as PhotoDescription} from './photoDescriptions.ts';
 import {selectPhotoCandidates} from './photoCandidates.ts';
 
 function photo(image_id: string, full_description_sv = 'En bukett på ett bord.'): PhotoDescription {

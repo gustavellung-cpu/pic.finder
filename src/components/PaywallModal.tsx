@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {X} from 'lucide-react';
+import './paywall.css';
 import {
   FREE_SEARCH_LIMIT,
   PRO_PLAN_PRICE_SEK,
@@ -45,17 +46,17 @@ export const PaywallModal: React.FC<Props> = ({
   },[isOpen]);
   const ready=payoutStatus?.checkoutReady===true;
   const remaining=getRemainingFreeSearches(subscription);
-  return <dialog ref={dialog} onCancel={onClose} aria-labelledby="plan-title"
+  return <dialog ref={dialog} onCancel={onClose} aria-labelledby="plan-title" data-theme={theme}
     className={'pf-plan m-auto w-[min(92vw,410px)] rounded-[30px] p-7 shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-md '+(theme==='dark'?'bg-[#18182e] text-white':'bg-white text-slate-950')}>
     <button aria-label="Stäng" onClick={onClose} className="float-right rounded-full p-2 bg-violet-400/15 cursor-pointer"><X size={20}/></button>
     <img alt="" src="./stars.svg" width="50"/>
     <h2 id="plan-title" className="text-3xl tracking-tight font-bold mt-5">PicFinder Pro</h2>
     <p className="mt-2">{subscription.isPro?'Pro är aktivt på den här enheten.':'Sök bland dina bilder utan daglig sökgräns.'}</p>
-    <div className="my-6 rounded-2xl bg-violet-400/10 p-4 text-sm">
+    <div className="pf-plan-summary my-6 rounded-2xl bg-violet-400/10 p-4 text-sm">
       <strong>Gratis</strong><p>Lokal sökning och {FREE_SEARCH_LIMIT} AI-sökningar per dag.</p>
       {!subscription.isPro&&<p>{remaining} kvar i dag.</p>}
       <hr className="my-4 opacity-20"/>
-      <strong>Pro · {PRO_PLAN_PRICE_SEK} kr/mån</strong><p>Obegränsade AI-sökningar och följdfrågor om bilderna.</p>
+      <strong>Pro <span>{PRO_PLAN_PRICE_SEK} kr/mån</span></strong><p>Obegränsade AI-sökningar och följdfrågor om bilderna.</p>
     </div>
     {!subscription.isPro&&<p role="status" className="text-sm mb-4">{waiting?'Slutför köpet i Stripe-fliken och växla sedan tillbaka hit. Vi kontrollerar betalningen automatiskt. Har du redan betalat ska du inte betala igen.':!payoutStatus?'Kontrollerar kassan…':ready?'Förnyas månadsvis. Välj kort eller Google Pay om det visas i Stripe Checkout.':'Kassan är tillfälligt stängd. Du kan fortsätta söka lokalt.'}</p>}
     {error&&<p role="alert" className="mb-3 text-sm">{error}</p>}
