@@ -22,6 +22,12 @@ Testappen använder ett midnattsblått tema med tre stjärnor. Tryck på skärme
 
 Tryck på statusen vid logotypen för att öppna AI-inställningarna. Välj ett sökförslag eller skriv en egen beskrivning. Ett AI-märke på en miniatyr betyder att beskrivningen finns sparad. Öppna en bild för att se hela motiveringen. Svep åt sidan för att byta bild eller dra nedåt för att stänga.
 
+## Testa utan Android-telefon
+
+[Öppna webbtestet i Safari eller Chrome](https://picfinder-gfiq.onrender.com/test/). Tryck på **Välj bilder**, välj ett par foton och vänta på lokal analys. Första gången hämtas körmiljö och modeller på cirka 25 MB. När analysen är klar kan du söka på exempelvis ”hund” eller ”buss med fyra personer”. I Safari kan du välja **Dela → Lägg till på hemskärmen**.
+
+Webbtestet har ett eget bibliotek i webbläsaren. Det saknar automatisk kamerarullesynk, molnanrop och kassa. Enskilda foton kan tas bort från kopian i bilddetaljerna. `npm run build` bygger både webbappen och `dist/test/`. APK:n byggs separat med `npm run android`.
+
 ## Bildåtkomst och synk
 
 Använd Android 10 eller senare och en uppdaterad Android System WebView. Android-appen, GitHub Pages och Render har separata bibliotek.

@@ -123,10 +123,27 @@ const activate=async()=>{
   await page.locator('.ai-row .ai-action').click();
   await button('Starta analys').click();
 };
-async function waitFor(test,seconds=15){
+async function waitFor(test,seconds=15,watchScan=false){
   const max=Date.now()+seconds*1000;
-  let info;
+  let info,previous=0;
   while(Date.now()<max){
+    // Observe the actual progress control while importing thousands of rows.
+    // Reading every photo and serializing the entire queue every 100 ms
+    // competes with the scanner for the same database. Still check every
+    // record, byte count and job at completion under the same deadline.
+    if(watchScan){
+      const progress=await page.evaluate(()=>{
+        const el=document.querySelector('.ai-scan progress');
+        return el?{scanned:el.value,total:el.max}:null;
+      });
+      if(progress){
+        assert.ok(progress.scanned>=previous&&progress.scanned<=progress.total);
+        previous=progress.scanned;
+        info=progress;
+        await delay(120);
+        continue;
+      }
+    }
     info=await counts();
     if(test(info)) return info;
     await delay(100);
@@ -163,8 +180,9 @@ try {
   await connect();
   await page.getByRole('button',{name:/Fortsätt synka/}).click();
   await shot('scanning');
-  const complete=await waitFor(c=>c.count===available-1 && c.phase==='complete',180);
+  const complete=await waitFor(c=>c.count===available-1 && c.phase==='complete',180,stress);
   assert.equal(complete.reads,available);
+  assert.equal(complete.queued,available-1);
   assert.ok(complete.small);
   assert.equal(complete.blobs,2*(available-1));
   assert.deepEqual(sent,['session']);

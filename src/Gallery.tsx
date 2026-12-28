@@ -75,6 +75,31 @@ function IdeaSymbol({query}:{query:string}){
    /kvitto|receipt/.test(query)?Receipt:/hav|solnedgång|kväll/.test(query)?Sunset:Search;
  return <Icon size={16}/>;
 }
+// Progress updates arrive more often than thumbnails change. Keep loaded
+// images, gestures and icons mounted while a new batch moves down the grid.
+const PhotoTile=React.memo(function PhotoTile({photo,slot,android,indexed,reason,view,favorite}:{
+ photo:IndexedAsset;slot:number;android:boolean;indexed:boolean;
+ reason?:{score:string;text:string};view:(id:string)=>void;
+ favorite:React.RefObject<Props['favorite']>;
+}){
+ const id=photo.localIdentifier;
+ const caption=React.useId();
+ function ready(e:React.SyntheticEvent<HTMLImageElement>){e.currentTarget.classList.add('ready')}
+ return <article style={android?{'--pf-stagger':Math.min(slot,8)*28+'ms'} as React.CSSProperties:undefined}>
+   <button className="pf-photo" aria-label={'Öppna '+photo.title} aria-describedby={reason?caption:undefined} onClick={e=>{
+     const rect=e.currentTarget.getBoundingClientRect();
+     document.documentElement.style.setProperty('--pf-origin',(rect.left+rect.width/2)+'px '+(rect.top+rect.height/2)+'px');
+     view(id);
+   }}>
+     <StoredPhoto onLoad={ready} onError={ready} loading={slot<10?'eager':'lazy'} src={photo.thumbnailUrl||photo.imageUrl} alt={photo.title}/>
+     {indexed&&<span className="pf-indexed" aria-label="AI-beskrivning sparad"><CheckCircle2 size={12}/>AI</span>}
+     {reason&&<span className="ai-reason" id={caption}><strong><Sparkles size={12}/>{reason.score}</strong><span>{reason.text}</span></span>}
+   </button>
+   <button className="pf-heart" aria-label={'Favorit '+photo.title} aria-pressed={!!photo.isFavorite} onClick={()=>favorite.current(id)}>
+     <Heart size={20} fill={photo.isFavorite?'white':'none'}/>
+   </button>
+ </article>;
+});
 export function Gallery(p:Props){
  const ai=p.assistant;
  const glass=deviceGlass||!!ai;
@@ -92,6 +117,8 @@ export function Gallery(p:Props){
    window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key);
  },[]);
  const [copies,review]=useState(false);
+ const favorite=useRef(p.favorite);
+ React.useLayoutEffect(()=>{favorite.current=p.favorite},[p.favorite]);
  const all=useMemo(()=>{
    const entries=p.photos.map((a,i)=>({a,i}));
    if(!sort)entries.sort((x,y)=>Number(y.a.isUserUpload||false)-Number(x.a.isUserUpload||false)||
@@ -99,8 +126,11 @@ export function Gallery(p:Props){
    else entries.sort((x,y)=>Date.parse(y.a.creationDate)-Date.parse(x.a.creationDate));
    return entries.map(e=>e.a);
  },[sort,p.photos]);
- const groups=useMemo(()=>smartAlbums(all),[all]);
- const duplicates=useMemo(()=>duplicateSets(all),[all]);
+ // These lists are only shown on Album. Do not rebuild them for each
+ // progress update while the user is still on the library screen.
+ const showGroups=section===2||!!album;
+ const groups=useMemo(()=>showGroups?smartAlbums(all):new Map<string,IndexedAsset[]>(),[all,showGroups]);
+ const duplicates=useMemo(()=>showGroups||copies?duplicateSets(all):[],[all,showGroups,copies]);
  const scoped=useMemo(()=>album?groups.get(album)||[]:section===1?all.filter(a=>a.isFavorite):all,[album,groups,section,all]);
  const result=!p.offline&&submitted&&submitted===p.outcome?.query?p.outcome:null;
  const reasons=useMemo(()=>ai && result?new Map(result.results.map(r=>[r.id,{score:Math.round(r.score*100)+'/100',text:r.matchReasons?.[0]||''}])):null,[!!ai,result]);
@@ -197,18 +227,11 @@ export function Gallery(p:Props){
  {p.device.failed&&p.offline&&!p.device.progress&&<p role="status">Lokal analys är ofullständig. <button onClick={p.device.retry}>Försök igen</button></p>}
  {value&&!ai?.searching&&<p role="status">{welcome?'Lägg till bilder för att söka i ditt bibliotek.':ai?.active&&!result ? (ai.error?'Lokala träffar visas om de finns.':'Lokal förhandsvisning · Tryck på sök för AI-matchning') : p.busy||p.device.progress?'Söker…':filtered.length+(filtered.length===1?' träff · ':' träffar · ')+(result&&!result.textOnly?'AI-sökning':result?.fallbackReason?'Lokal sökning · '+result.fallbackReason:p.offline?'Lokal sökning':'Lokal sökning · OpenAI är inte tillgängligt')}</p>}
  {working&&!filtered.length?<div className="pf-grid" aria-label="Söker">{[1,2,3,4].map(n=><article key={n}/>)}</div>:albums?<div className="pf-albums">{Array.from(groups,([name,list])=><button key={name} onClick={()=>select(name)}><StoredPhoto alt="" src={list[0].thumbnailUrl||list[0].imageUrl}/><strong>{name}</strong><p>{list.length} bilder</p></button>)}</div>:
- <div className={'pf-grid '+layout+(reasons?' ai-results':'')}>{filtered.slice(0,limit).map((a,i)=><article key={a.localIdentifier}
-  style={ai?{'--pf-stagger':Math.min(i,8)*28+'ms'} as React.CSSProperties:undefined}>
- <button className="pf-photo" aria-label={'Öppna '+a.title} aria-describedby={reasons?.has(a.localIdentifier)?'pf-reason-'+i:undefined} onClick={e=>{
- const rect=e.currentTarget.getBoundingClientRect();
- document.documentElement.style.setProperty('--pf-origin',(rect.left+rect.width/2)+'px '+(rect.top+rect.height/2)+'px');
- view(a.localIdentifier)
- }}><StoredPhoto onLoad={e=>e.currentTarget.classList.add('ready')} onError={e=>e.currentTarget.classList.add('ready')} loading={i<10?'eager':'lazy'} src={a.thumbnailUrl||a.imageUrl} alt={a.title}/>
- {ai && !result && ai.index.has(a.localIdentifier)&&<span className="pf-indexed" aria-label="AI-beskrivning sparad"><CheckCircle2 size={12}/>AI</span>}
- {reasons?.get(a.localIdentifier)&&<span className="ai-reason" id={'pf-reason-'+i}><strong><Sparkles size={12}/>{reasons.get(a.localIdentifier)?.score}</strong>
- <span>{reasons.get(a.localIdentifier)?.text}</span></span>}</button>
- <button className="pf-heart" aria-label={'Favorit '+a.title} aria-pressed={!!a.isFavorite} onClick={()=>p.favorite(a.localIdentifier)}><Heart size={20} fill={a.isFavorite?'white':'none'}/></button>
- </article>)}</div>}
+ <div className={'pf-grid '+layout+(reasons?' ai-results':'')}>{filtered.slice(0,limit).map((a,i)=>
+   <PhotoTile key={a.localIdentifier} photo={a} slot={Math.min(i,10)} android={!!ai}
+     indexed={!!ai&&!result&&ai.index.has(a.localIdentifier)} reason={reasons?.get(a.localIdentifier)}
+     view={view} favorite={favorite}/>
+ )}</div>}
  {!albums&&filtered.length>limit&&<button className="pf-add" onClick={()=>more(limit+80)}>Visa fler</button>}
  {welcome && ai?.welcome(()=>file.current?.click(),importLocked)}
  {!welcome&&!working&&!(albums?groups.size:filtered.length)&&!(ai?.active&&value&&!result)&&<div className="pf-empty">
@@ -238,11 +261,11 @@ export function Gallery(p:Props){
  {menu&&<div className="pf-shade" onClick={closeMenu}><section className="pf-options" role="dialog" aria-modal="true" aria-label="Inställningar" onClick={e=>e.stopPropagation()}>
  <div className="pf-line"><h2>Inställningar</h2><button className="pf-round" aria-label="Stäng" onClick={closeMenu}><X/></button></div>
  {ai&&<button onClick={()=>{settings(false);ai.settings()}}><Sparkles/>AI-sökning · {ai.active?'Astra':'Lokal'}</button>}
- {ai&&<button onClick={()=>{settings(false);ai.librarySettings()}}><Images/>Bildåtkomst och synk</button>}
+ {ai&&<button onClick={()=>{settings(false);ai.librarySettings()}}><Images/>{ai.browserTest?'Välj fler bilder':'Bildåtkomst och synk'}</button>}
  {p.local&&offerInstall&&<button onClick={()=>{settings(false);guide(true)}}><Share/>Spara på hemskärmen</button>}
  <button onClick={p.toggle}>{p.theme==='dark'?<Sun/>:<Moon/>}{p.theme==='dark'?'Ljust läge':'Mörkt läge'}</button>
  {p.local?<><button onClick={p.backup}><Folder/>Exportera kopia</button>
- <a href="https://picfinder-gfiq.onrender.com/" className="pf-link">PicFinder på Render <ArrowUpRight size={17}/></a></>:<>
+ {!ai?.browserTest&&<a href="https://picfinder-gfiq.onrender.com/" className="pf-link">PicFinder på Render <ArrowUpRight size={17}/></a>}</>:<>
  <button onClick={p.switchMode}>{p.offline?<Cloud/>:<CloudOff/>}{p.offline?'Slå på OpenAI':'Använd lokal AI'}</button>
  <button onClick={()=>{settings(false);p.premium()}}><Sparkles/>PicFinder Pro</button>
  <button onClick={()=>p.tools('ask')}><Search/>Avancerad sökning och frågor</button>

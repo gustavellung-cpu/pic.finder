@@ -12,6 +12,20 @@ import type {IndexedAsset} from './services/picfinderEngine';
 import './androidPhotos.css';
 import './androidMidnight.css';
 
+// Only the separate browser build uses this introduction. Android keeps its
+// native permission flow and the existing, explicitly authorized AI session.
+const browserTest = import.meta.env.MODE === 'phone-test';
+
+function TestInfo({close}: {close: () => void}) {
+  return <Sheet title="Testa PicFinder" close={close}>
+    <p className="ai-model">Lokal AI · Utan API-kostnad</p>
+    <p>Välj några bilder från kamerarullen. Första gången hämtas de lokala modellerna och deras körmiljö, cirka 25 MB. Vänta tills bilderna har analyserats.</p>
+    <p>Prova sökförslagen eller skriv vad du letar efter. Du kan också lägga till namn och egna beskrivningar i bilddetaljerna.</p>
+    <p>Testbilderna sparas i ett separat bibliotek i den här webbläsaren. De skickas inte till OpenAI. Hela kamerarullen och Astra kräver Android-appen.</p>
+    <button className="pf-add" onClick={close}>Tillbaka till biblioteket</button>
+  </Sheet>;
+}
+
 function Sheet({title, close, children}: {title: string; close: () => void; children: ReactNode}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -121,7 +135,7 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
         library.access === 'full' ? 'Alla bilder är tillåtna' : library.access === 'partial' ? 'Bara valda bilder är tillåtna' : 'Ingen åtkomst till galleriet'}</p>
       <p>{library.available ? 'PicFinder sparar lokala kopior på telefonen. Nya bilder synkas när du öppnar appen. Du kan ändra åtkomst i Android. Sparade kopior finns kvar tills du tar bort dem.' :
         'Välj flera bilder eller en mapp för att importera lokala kopior. Webbläsaren kan inte läsa hela kamerarullen automatiskt.'}</p>
-      <p>Synkningen är gratis. Du väljer separat om du vill skicka synkade bilder till OpenAI.</p>
+      <p>{browserTest ? 'Webbtestet analyserar bilderna lokalt och använder inga API-krediter.' : 'Synkningen är gratis. Du väljer separat om du vill skicka synkade bilder till OpenAI.'}</p>
       {library.available && <>
         {library.access !== 'denied' && <button className="pf-add" disabled={library.busy} onClick={() => {
           close(); void library.refresh();
@@ -156,8 +170,14 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
         <h1 id="pf-start-title">Hitta dina <em>ögonblick</em></h1>
         <p>{active ? 'Du godkänner molnanalys efter synk. Bilder du väljer manuellt skickas direkt till Astra.' :
           'Sök med egna ord efter personer, platser och små detaljer i dina bilder.'}</p>
-        {primary()}
-        <button className="pf-pick" disabled={locked} onClick={pick}>Välj bilder<ChevronRight size={16}/></button>
+        {browserTest ? <>
+          <button className="pf-add pf-all-photos" disabled={locked} onClick={pick}><Images size={20}/>Välj bilder</button>
+          <button className="pf-pick" onClick={settings}>Så fungerar testet<ChevronRight size={16}/></button>
+          <p className="pf-local-hint"><ShieldCheck size={15}/>Gratis test · Bilderna stannar här</p>
+        </> : <>
+          {primary()}
+          <button className="pf-pick" disabled={locked} onClick={pick}>Välj bilder<ChevronRight size={16}/></button>
+        </>}
       </div>
     </section>;
   }
@@ -190,7 +210,7 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
       {!library.busy && synced && !!library.cursor?.failed && <p>{library.cursor.failed} bilder gick inte att läsa. Synka igen för att försöka på nytt.</p>}
       {library.access === 'partial' && !library.busy && <button className="ai-mode" onClick={() => setPanel('library')}>Bara valda bilder · Ändra åtkomst</button>}
       <div className="ai-row">
-        {items.length > 0 && !active && <button className="pf-cloud-choice" onClick={settings}>
+        {items.length > 0 && !active && !browserTest && <button className="pf-cloud-choice" onClick={settings}>
           <Sparkles size={16}/>Aktivera AI-sökning<ChevronRight size={14}/>
         </button>}
         {progress ? <button className="ai-action" disabled={ai.paused} onClick={ai.stopAnalysis}><Pause size={17}/>{ai.paused ? 'Pausar…' : 'Pausa'}</button>
@@ -211,10 +231,10 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
         <button aria-label="Dölj meddelande" onClick={ai.dismiss}><X size={18}/></button></div>}
     </div>;
   }
-  return {...ai, controls, settings, close, panel, inspect: setPanel, primary, libraryControls, library, summary,
+  return {...ai, controls, settings, close, panel, inspect: setPanel, primary, libraryControls, library, summary, browserTest,
     welcome, headerStatus, suggestions,
     librarySettings: () => setPanel('library'),
-    sheet: panel === 'access' ? <Access ai={ai} close={close}/> :
+    sheet: panel === 'access' ? (browserTest ? <TestInfo close={close}/> : <Access ai={ai} close={close}/>) :
       panel === 'analyze' ? <Sheet title="Analysera bilder" close={close}>
         <p className="ai-model">GPT-6.3 Astra · {ai.mode === 'persistent' ? 'Persistent' : 'xhigh'}</p>
         <p>{approved.length === 1 ? 'En bild saknar beskrivning.' : approved.length + ' bilder saknar beskrivning.'} Upp till {Math.max(0, approved.length - ai.waiting)} bildkopior skickas till OpenAI via PicFinder. Varje analys kostar API-krediter. Ett stort bibliotek kan bli dyrt.</p>

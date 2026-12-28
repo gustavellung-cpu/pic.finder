@@ -54,7 +54,9 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
     const date=new Date(f.lastModified||Date.now()).toISOString();
     const a:IndexedAsset={localIdentifier:'user-upload-'+crypto.randomUUID(),imageUrl:dataUrl,thumbnailUrl,width,height,duplicateGroup,
       title:f.name.replace(/\.[^.]+$/,''),libraryId:'default',creationDate:date,modificationDate:date,status:'pending',isUserUpload:true,mediaType:'foto'};
-    const row=assistant?await storePhoto(a):(await upsertUserAssetsInIndexedDB([a],true),a);
+    // The local-only test URL uses the iPhone-compatible data URL format.
+    // Android keeps its native file, thumbnail and analysis queue transaction.
+    const row=assistant&&!assistant.browserTest?await storePhoto(a):(await upsertUserAssetsInIndexedDB([a],true),a);
     if(!row){skipped++;continue}
     known.add(duplicateGroup);set(old=>[row,...old]);imported.push(row);
    }catch{failed++}

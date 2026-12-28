@@ -172,6 +172,24 @@ try{
     await page.setViewportSize({width,height});
     await bounds('library '+width);
   }
+  // Cached cards must still point at the right image after list and tab changes.
+  const firstTitle=await css('.pf-photo img').first().getAttribute('alt');
+  await button('Favorit '+firstTitle).click();
+  await css('.pf-heart[aria-pressed=true]').waitFor();
+  await button('Favoriter').click();
+  await button('Öppna '+firstTitle).waitFor();
+  assert.equal(await css('.pf-photo').count(),1);
+  await button('Album').click();
+  await button('Dubbletter').click();
+  await page.getByText('Inga identiska kopior hittades.').waitFor();
+  assert.ok(await back());
+  await css('.pf-copies').waitFor({state:'detached'});
+  await css('.pf-albums button').filter({hasText:'Importerade'}).click();
+  await button('Öppna '+firstTitle).waitFor();
+  assert.equal(await css('.pf-photo').count(),4);
+  await button('Bibliotek').click();
+  await button('Favorit '+firstTitle).click();
+  await css('.pf-heart[aria-pressed=true]').waitFor({state:'detached'});
   await button('Filter och visning').click();
   await button('Kompakt rutnät').click();
   await later(390);
