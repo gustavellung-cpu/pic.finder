@@ -10,13 +10,17 @@ import {Copies} from './Copies';
 import {Viewer} from './Viewer';
 import {ListFilter, PlusCircle} from 'lucide-react';
 import './gallery.css';
+import './iphone.css';
 import {glass as deviceGlass,offerInstall,SaveToHome} from './iPhone';
 import type {PhotoAssistant} from './AndroidLibrary';
 import {MAX_QUERY} from './services/photoDescriptions';
 import {Share,Ellipsis,UsersRound,PawPrint,Mountain,CarFront,Settings,Receipt,Sunset,CheckCircle2} from 'lucide-react';
 import {Postcards} from './Postcards';
+import {LibraryAccess,libraryAction,canPickFolder} from './LibraryAccess';
 
 type Props={
+ cameraRoll?:React.ReactNode,
+ stopImport?:()=>void,
  assistant?:PhotoAssistant,
  device:{progress:string,failed:boolean,retry:()=>void},
  photos:IndexedAsset[],theme:'dark'|'light',toggle:()=>void,offline:boolean, switchMode:()=>void,
@@ -57,7 +61,7 @@ function suggestions(photos:IndexedAsset[]){
    const other=names.find(n=>n!=='person');
    const query=people.length && other ? other+' med personer' :
      names.length>1 ? names[0]+' och '+names[1] : names[0];
-   const options=[query,count>1 && count<100 && count+' personer',
+   const options=[count>=3 && 'Gruppbild',query,count>1 && count<100 && count+' personer',
      people.some(o=>o.attributes?.includes('delvis')) && 'Personer vid bildkanten'];
    for(const option of options){
      if(!option || option.length>40 || ideas.has(option))continue;
@@ -70,7 +74,7 @@ function suggestions(photos:IndexedAsset[]){
  return [...ideas];
 }
 function IdeaSymbol({query}:{query:string}){
- const Icon=/person|människa/.test(query)?UsersRound:/hund|katt|husdjur/.test(query)?PawPrint:
+ const Icon=/person|människa|grupp/i.test(query)?UsersRound:/hund|katt|husdjur/.test(query)?PawPrint:
    /bil|buss/.test(query)?CarFront:/berg|sjö|natur/.test(query)?Mountain:
    /kvitto|receipt/.test(query)?Receipt:/hav|solnedgång|kväll/.test(query)?Sunset:Search;
  return <Icon size={16}/>;
@@ -103,7 +107,9 @@ const PhotoTile=React.memo(function PhotoTile({photo,slot,android,indexed,reason
 export function Gallery(p:Props){
  const ai=p.assistant;
  const glass=deviceGlass||!!ai;
- const importLocked=!!ai && (!!p.progress || !!ai.library.busy);
+ const importLocked=!!p.progress || !!ai?.library.busy;
+ const webImport=p.local&&!p.cameraRoll&&(!ai||ai.browserTest);
+ const [importOpen,openImport]=useState(false);
  const [install,guide]=useState(false);
  const [filter,filters]=useState(false),[previewId,view]=useState('');
  const [section,go]=useState(0), [album,select]=useState(''), [menu,settings]=useState(false);
@@ -136,7 +142,7 @@ export function Gallery(p:Props){
  const reasons=useMemo(()=>ai && result?new Map(result.results.map(r=>[r.id,{score:Math.round(r.score*100)+'/100',text:r.matchReasons?.[0]||''}])):null,[!!ai,result]);
  const byId=useMemo(()=>result?new Map(scoped.map(a=>[a.localIdentifier,a])):null,[result,scoped]);
  const preview=useDeferredValue(value.trim());
- const {scores,pending}=usePhotoPreview(!result&&!ai?.searching?preview:'',p.photos,!!ai);
+ const {scores,pending}=usePhotoPreview(!result&&!ai?.searching?preview:'',p.photos,!!ai||!!p.local);
  const filtered=result?result.results.map(r=>byId!.get(r.id)).filter((a):a is IndexedAsset=>!!a):
    ai?.searching?[]:scores?scoped.filter(a=>scores[a.localIdentifier]>0).sort((a,b)=>scores[b.localIdentifier]-scores[a.localIdentifier]):scoped;
  function edit(query:string){ai?.clearSearch();type(query);commit('');more(80)}
@@ -159,7 +165,8 @@ export function Gallery(p:Props){
  const at=filtered.findIndex(a=>a.localIdentifier===previewId);
  const selected=filtered[at];
  const selectedReason=selected && reasons?.get(selected.localIdentifier);
- const working=p.busy||!!p.device.progress||!!p.progress||pending;
+ const updating=preview!==value.trim()||pending;
+ const working=p.busy||!!p.device.progress||!!p.progress||updating;
  const welcome=!!ai&&!all.length&&!section&&!working;
  const thinking=!!(ai?.searching||ai?.progress);
  function closeMenu(){
@@ -190,7 +197,7 @@ export function Gallery(p:Props){
  });
  const ideas=useMemo(()=>{
    if(!glass||section||working)return [];
-   if(ai&&!scoped.length)return ['personer','vid havet','kvitton'];
+   if(ai&&!scoped.length)return ['gruppbild','vid havet','kvitton'];
    const local=p.offline?suggestions(scoped):[];
    return ai?[...new Set([...local,...ai.suggestions()])].slice(0,5):local;
  },[section,working,p.offline,scoped,ai?.index]);
@@ -202,12 +209,12 @@ export function Gallery(p:Props){
   <div className="pf-actions">
    {ai?.headerStatus(!!p.device.progress)}
    <button className="pf-round" aria-label="Inställningar" onClick={()=>settings(true)}>{ai?<Settings size={19}/>:glass?<Ellipsis size={23}/>:<SlidersHorizontal size={19}/>}</button>
-   <button className="pf-add" disabled={importLocked} aria-label="Lägg till bilder" onClick={()=>file.current?.click()}><Plus size={21}/><span>Lägg till</span></button>
-   <input hidden disabled={importLocked||!!p.progress&&p.progress.startsWith("Importerar")} ref={file} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]));e.target.value='';go(0);select('');clear()}}/>
+   <button className="pf-add" disabled={importLocked} aria-label={webImport&&all.length?libraryAction:"Lägg till bilder"} onClick={()=>webImport?openImport(true):file.current?.click()}><Plus size={21}/><span>Lägg till</span></button>
+   <input hidden disabled={importLocked} ref={file} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]));e.target.value='';go(0);select('');clear()}}/>
    {ai?.panel==='library'&&!ai.library.available&&<input hidden ref={node=>{folder.current=node;node?.setAttribute('webkitdirectory','')}} type="file" accept="image/*" multiple onChange={e=>{p.upload(Array.from(e.target.files||[]),true);e.target.value='';ai.close();go(0);select('');clear()}}/>}
   </div>
  </header>
- <main key={title} aria-busy={p.busy}>
+ <main key={title} aria-busy={p.busy||updating||thinking}>
  {album&&<button className="pf-back" onClick={()=>{select('');clear()}}><ChevronLeft/>Album</button>}
  <div className="pf-line" hidden={welcome}>
   <div><h1>{title}</h1><p>{p.progress||p.device.progress||(albums?groups.size+' album':scoped.length===1?'1 bild':scoped.length+' bilder')}{p.offline&&!p.device.progress?' · Lokal AI':''}{all.length&&!all.some(a=>a.isUserUpload)?' · Exempelbilder':''}</p></div>
@@ -218,6 +225,8 @@ export function Gallery(p:Props){
  </div>
  {amount&&(ai?<PhotoProgress label="Bearbetar bilder" max={Number(amount[2])} value={Number(amount[1])}/>:
    <progress className="pf-progress" aria-label="Bearbetar bilder" max={Number(amount[2])} value={Number(amount[1])}/>)}
+ {p.stopImport&&<button className="pf-filter" onClick={p.stopImport}>Avbryt import</button>}
+ {!section&&!value&&!album&&p.cameraRoll}
  <form data-working={working||thinking} onSubmit={submit}>{glass?<Search className="pf-glass-search" size={21}/>:<img className="pf-magic" alt="" src="./stars.svg"/>}<input ref={input} aria-label="Sök bilder" maxLength={ai?MAX_QUERY:undefined} placeholder={ai?.active?'Beskriv bilden…':glass?'Sök med egna ord…':'Sök i dina bilder'} enterKeyHint="search" value={value} onChange={e=>edit(e.target.value)}/>
  {value&&<button type="button" aria-label="Rensa" onClick={()=>{clear();input.current?.focus()}}><X size={19}/></button>}
  <button type="submit" className="pf-send" aria-label="Sök" disabled={p.busy} >{working?<Sparkles size={20}/>:glass?<img src="./stars.svg" width="26" alt=""/>:<Search size={21}/>}</button></form>
@@ -225,7 +234,7 @@ export function Gallery(p:Props){
  {!value && ideas.length>0 && <div className="pf-ideas" role="group" aria-label="Sökförslag">{ideas.map(q=>
    <button key={q} onClick={()=>{type(q);commit('');more(80)}}><IdeaSymbol query={q}/>{q[0].toLocaleUpperCase('sv-SE')+q.slice(1)}</button>)}</div>}
  {p.device.failed&&p.offline&&!p.device.progress&&<p role="status">Lokal analys är ofullständig. <button onClick={p.device.retry}>Försök igen</button></p>}
- {value&&!ai?.searching&&<p role="status">{welcome?'Lägg till bilder för att söka i ditt bibliotek.':ai?.active&&!result ? (ai.error?'Lokala träffar visas om de finns.':'Lokal förhandsvisning · Tryck på sök för AI-matchning') : p.busy||p.device.progress?'Söker…':filtered.length+(filtered.length===1?' träff · ':' träffar · ')+(result&&!result.textOnly?'AI-sökning':result?.fallbackReason?'Lokal sökning · '+result.fallbackReason:p.offline?'Lokal sökning':'Lokal sökning · OpenAI är inte tillgängligt')}</p>}
+ {value&&!ai?.searching&&<p role="status">{welcome?'Lägg till bilder för att söka i ditt bibliotek.':ai?.active&&!result ? (ai.error?'Lokala träffar visas om de finns.':'Lokal förhandsvisning · Tryck på sök för AI-matchning') : p.busy||p.device.progress||updating?'Söker…':filtered.length+(filtered.length===1?' träff · ':' träffar · ')+(result&&!result.textOnly?'AI-sökning':result?.fallbackReason?'Lokal sökning · '+result.fallbackReason:p.offline?'Lokal sökning':'Lokal sökning · OpenAI är inte tillgängligt')}</p>}
  {working&&!filtered.length?<div className="pf-grid" aria-label="Söker">{[1,2,3,4].map(n=><article key={n}/>)}</div>:albums?<div className="pf-albums">{Array.from(groups,([name,list])=><button key={name} onClick={()=>select(name)}><StoredPhoto alt="" src={list[0].thumbnailUrl||list[0].imageUrl}/><strong>{name}</strong><p>{list.length} bilder</p></button>)}</div>:
  <div className={'pf-grid '+layout+(reasons?' ai-results':'')}>{filtered.slice(0,limit).map((a,i)=>
    <PhotoTile key={a.localIdentifier} photo={a} slot={Math.min(i,10)} android={!!ai}
@@ -233,15 +242,22 @@ export function Gallery(p:Props){
      view={view} favorite={favorite}/>
  )}</div>}
  {!albums&&filtered.length>limit&&<button className="pf-add" onClick={()=>more(limit+80)}>Visa fler</button>}
- {welcome && ai?.welcome(()=>file.current?.click(),importLocked)}
+ {welcome && ai?.welcome(()=>file.current?.click(),importLocked,()=>openImport(true))}
  {!welcome&&!working&&!(albums?groups.size:filtered.length)&&!(ai?.active&&value&&!result)&&<div className="pf-empty">
  {!value&&section===0?(glass?<Postcards/>:<img src="./empty.svg" alt="" className="pf-art"/>):section===1?<Heart size={38}/>:<Search size={38}/>}
  <h2>{value?'Inga träffar':section===1?'Inga favoriter än':section===2?'Inga album än':glass?'Hitta dina ögonblick':'Börja med en bild'}</h2>
  <p>{value?(result&&ai?'Prova ett bredare motiv, en plats eller ord från en skylt. Skriv till exempel ”vid sjön” eller ”kvitto”.':'Prova färre detaljer eller sök på alternativ som ”hund eller katt”.'):section===1?'Tryck på hjärtat på en bild för att spara den här.':section===2?'Lägg till bilder i biblioteket för att skapa album.':ai?.active?'Välj foton så beskriver Astra dem automatiskt. Du kan sedan söka med dina egna ord.':glass?'Välj bilder och sök med egna ord. Bilderna sparas och analyseras på din enhet.':'Välj foton från mobilen. De sparas och analyseras på den här enheten.'}</p>
  {!section&&!value&&ai?.primary()}
- {!section&&!value&&<button className={ai?'pf-pick':'pf-add'} disabled={importLocked} onClick={()=>file.current?.click()}>{glass?<Images size={21}/>:<PlusCircle size={20}/>}Välj bilder</button>}
+ {!section&&!value&&webImport&&<>
+   <button className="pf-add pf-import-trigger" disabled={importLocked} onClick={()=>openImport(true)}><Images size={20}/>{libraryAction}</button>
+   <p className="pf-import-caption">{canPickFolder?'Via en mapp eller flera valda foton.':'Välj flera bilder samtidigt.'}</p>
+ </>}
+ {!section&&!value&&<button className={ai||p.cameraRoll||webImport?'pf-pick':'pf-add'} disabled={importLocked} onClick={()=>file.current?.click()}>{glass?<Images size={21}/>:<PlusCircle size={20}/>}{webImport||p.cameraRoll?'Välj enskilda bilder':'Välj bilder'}</button>}
  {p.local&&offerInstall&&!section&&!value&&<button className="pf-install" onClick={()=>guide(true)}><Share size={17}/>Spara på hemskärmen</button>}</div>}
  </main>
+ {webImport&&importOpen&&<LibraryAccess close={()=>openImport(false)} onFiles={files=>{
+   p.upload(files,true);go(0);select('');clear();
+ }}/>}
  {install&&<SaveToHome close={()=>guide(false)}/>}
  {copies&&<Copies sets={duplicates} close={closeCopies} remove={p.removeCopies}/>}
  {selected&&<Viewer android={!!ai} photo={selected} index={at} count={filtered.length} photos={glass?filtered:undefined}
@@ -261,7 +277,8 @@ export function Gallery(p:Props){
  {menu&&<div className="pf-shade" onClick={closeMenu}><section className="pf-options" role="dialog" aria-modal="true" aria-label="Inställningar" onClick={e=>e.stopPropagation()}>
  <div className="pf-line"><h2>Inställningar</h2><button className="pf-round" aria-label="Stäng" onClick={closeMenu}><X/></button></div>
  {ai&&<button onClick={()=>{settings(false);ai.settings()}}><Sparkles/>AI-sökning · {ai.active?'Astra':'Lokal'}</button>}
- {ai&&<button onClick={()=>{settings(false);ai.librarySettings()}}><Images/>{ai.browserTest?'Välj fler bilder':'Bildåtkomst och synk'}</button>}
+ {webImport?<button disabled={importLocked} onClick={()=>{settings(false);openImport(true)}}><Images/>{libraryAction}</button>:
+  ai&&<button onClick={()=>{settings(false);ai.librarySettings()}}><Images/>Bildåtkomst och synk</button>}
  {p.local&&offerInstall&&<button onClick={()=>{settings(false);guide(true)}}><Share/>Spara på hemskärmen</button>}
  <button onClick={p.toggle}>{p.theme==='dark'?<Sun/>:<Moon/>}{p.theme==='dark'?'Ljust läge':'Mörkt läge'}</button>
  {p.local?<><button onClick={p.backup}><Folder/>Exportera kopia</button>
@@ -272,8 +289,8 @@ export function Gallery(p:Props){
  <button onClick={()=>p.tools('db')}><Folder/>Bibliotek och säkerhetskopior</button>
  <button onClick={()=>p.tools('simulator')}><Settings2/>Fler verktyg och administration</button>
  </>}
- <p>Sök på flera detaljer, som ”buss med fyra personer”. Skriv ”hund eller katt” för alternativ. I bilddetaljer kan du lägga till egna beskrivningar.</p>
- <p>{p.offline?'Bilder analyseras på enheten utan API-krediter. Första gången hämtas modellerna och deras körmiljö (cirka 25 MB).':p.aiError?'OpenAI svarar inte. Lokal sökning är tillgänglig.':'OpenAI är aktiverat för den här sessionen.'}</p>
+ <p>Prova ”ett gäng vid en buss” eller ”fyra personer varav två syns delvis”. Gruppbild söker efter minst tre personer. I bilddetaljer kan du lägga till egna beskrivningar.</p>
+ <p>{p.offline?(p.cameraRoll?'Analysen sker på din iPhone. Modellerna finns i appen.':'Bilder analyseras på enheten utan API-krediter. Första gången hämtas modellerna och deras körmiljö (cirka 32 MB).'):p.aiError?'OpenAI svarar inte. Lokal sökning är tillgänglig.':'OpenAI är aktiverat för den här sessionen.'}</p>
  </section></div>}
  {ai?.sheet}
  {ai?.panel==='library'&&ai.libraryControls(()=>file.current?.click(),()=>folder.current?.click())}

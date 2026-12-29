@@ -3,8 +3,9 @@ import type {ImageAnalysis, IndexedAsset} from './picfinderEngine';
 
 import {categories} from './photoVocabulary';
 import {nearBoundary} from './people';
-const legacyModels = new Set(['EfficientDet-Lite0 · lokal','EfficientDet-Lite0 · lokal v2','EfficientDet-Lite0 · lokal v3']);
-export const DEVICE_MODEL = 'EfficientDet-Lite0 · lokal v4';
+export const FALLBACK_MODEL = 'EfficientDet-Lite0 · lokal v4';
+const legacyModels = new Set(['EfficientDet-Lite0 · lokal','EfficientDet-Lite0 · lokal v2','EfficientDet-Lite0 · lokal v3',FALLBACK_MODEL]);
+export const DEVICE_MODEL = 'EfficientDet-Lite2 + Lite0 · lokal v5';
 export const COLOR_MODEL = 'Lokal färganalys';
 const extraTags:Record<string,string[]> = {
   person:['människa','folk'], dog:['djur','husdjur','vovve'], cat:['djur','husdjur','kisse'],
@@ -48,14 +49,14 @@ function palette(image:Pixels,box?:Detection['boundingBox'],mask?:Uint8Array) {
     .sort((a,b)=>b[1]-a[1]).slice(0,box?2:3).map(([c])=>c);
 }
 
-export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageAnalysis {
+export function describeDevicePhoto(pixels:Pixels,detections:Detection[],options?:{refined:boolean,uncertainPeople:boolean}):ImageAnalysis {
   const dominantColors=palette(pixels);
   const tags=new Set<string>();
   const {width,height}=pixels;
   const mask=new Uint8Array(width*height);
   const items=detections.flatMap(d=>{
     const c=d.categories[0], b=d.boundingBox;
-    if(!b||!c||c.score<0.33||!Object.hasOwn(categories,c.categoryName))return [];
+    if(!b||!c||c.score<(options?.refined ? .24 : .33)||!Object.hasOwn(categories,c.categoryName))return [];
     const key=c.categoryName,name=categories[key];
     const x0=Math.max(0,Math.floor(b.originX)),x1=Math.min(width,Math.ceil(b.originX+b.width));
     for(let row=Math.max(0,Math.floor(b.originY));row<Math.min(height,b.originY+b.height);row++){
@@ -66,7 +67,12 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
     const x=(b.originX+b.width/2)/pixels.width, y=(b.originY+b.height/2)/pixels.height;
     const locationInFrame=x<0.36?'vänster':x>0.64?'höger':'mitten';
     const attributes=palette(pixels,b);
-    if(key==='person' && nearBoundary(b,pixels.width,pixels.height)){
+    // For a tiny subject, a margin of 2.6% of the photo can be wider than
+    // the whole person. Require a small gap relative to the person as well.
+    const tiny=options?.refined&&c.score<.50&&b.width*b.height<width*height*.005;
+    const touches=!tiny||Math.min(b.originX,width-b.originX-b.width)<=b.width*.24||
+      Math.min(b.originY,height-b.originY-b.height)<=b.height*.24;
+    if(key==='person' && touches && nearBoundary(b,width,height)){
       attributes.push('delvis','bildkant');
       tags.add('delvis');tags.add('bildkant');
     }
@@ -87,10 +93,11 @@ export function describeDevicePhoto(pixels:Pixels,detections:Detection[]):ImageA
   }
   const description=names.map(name=>{
     const count=items.filter(o=>o.name===name).length;
-    if(name==='person')return count===1?'1 person':count+' personer';
+    if(name==='person')return (options?.uncertainPeople?'Minst ':'')+(count===1?'1 person':count+' personer');
     return count>1?name+' ('+count+')':name;
   }).join(' · ')+(partial?' · '+partial+' vid bildkanten':'');
   return {
+    ...(options?.uncertainPeople?{uncertainPeople:true}:{}),
     description:description || '', primarySubject:names[0], mediaType:'foto', scene:[],
     backgroundColors:items.length?palette(pixels,undefined,mask):[],
     dominantColors, relations:[...new Set(relations)], tags:[...tags],
@@ -103,8 +110,8 @@ export function needsDeviceIndex(a:IndexedAsset) {
     /^(?:data:image\/(?:jpeg|png|webp|avif|gif);base64,|pf-blob:thumb:)/i.test(a.thumbnailUrl || a.imageUrl);
 }
 
-export function attachDeviceAnalysis(a:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean):IndexedAsset {
-  if(!needsDeviceIndex(a) || (colorOnly&&legacyModels.has(a.analysisModel||'')))return a;
-  return {...a, analysis, analysisModel:colorOnly?COLOR_MODEL:DEVICE_MODEL,
+export function attachDeviceAnalysis(a:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean,refined=true):IndexedAsset {
+  if(!needsDeviceIndex(a) || (colorOnly&&legacyModels.has(a.analysisModel||'')) || (!refined&&a.analysisModel===FALLBACK_MODEL&&a.analysis))return a;
+  return {...a, analysis, analysisModel:colorOnly?COLOR_MODEL:refined?DEVICE_MODEL:FALLBACK_MODEL,
     indexedAt:new Date().toISOString(), status:'indexed',lastError:undefined};
 }

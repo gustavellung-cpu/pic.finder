@@ -1,5 +1,6 @@
 import {expandSwedishQueryToken, extractWords, parseSearchQuery} from './picfinderEngine';
 import {equivalents, subjectTerms} from './photoVocabulary';
+import {peoplePhrases} from './peopleQuery';
 import {MAX_CANDIDATES, MAX_INDEX_BYTES, summary, type PhotoDescription} from './photoDescriptions';
 
 // Contextual associations only influence the shortlist. They are never
@@ -58,7 +59,7 @@ function ranker(query: string) {
     if (cache.size < 12000) cache.set(word, result);
     return result;
   };
-  const terms = [...new Set(extractWords(positiveQuery).filter(w => !filler.has(w)))].map(formsOf);
+  const terms = [...new Set(extractWords(peoplePhrases(positiveQuery)).filter(w => !filler.has(w)))].map(formsOf);
   const negatives = excludedTerms.map(formsOf);
   const quoted = exactPhrases.map(p => ' ' + extractWords(p).join(' ') + ' ');
   const positions = new Map<string, number[]>();

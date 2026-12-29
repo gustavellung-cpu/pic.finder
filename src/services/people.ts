@@ -1,11 +1,11 @@
 import type {Detection} from '@mediapipe/tasks-vision';
-type Box = NonNullable<Detection['boundingBox']>;
+export type Box = NonNullable<Detection['boundingBox']>;
 export type Region={x:number;y:number;width:number;height:number;flip?:boolean};
 type Person = Detection & {boundingBox: Box};
 function person(d:Detection): d is Person {
   return !!d.boundingBox && d.boundingBox.width>0 && d.boundingBox.height>0 && d.categories[0]?.categoryName==='person';
 }
-function overlap(a:Box,b:Box){
+export function overlap(a:Box,b:Box){
   const w=Math.min(a.originX+a.width,b.originX+b.width)-Math.max(a.originX,b.originX);
   const h=Math.min(a.originY+a.height,b.originY+b.height)-Math.max(a.originY,b.originY);
   const common=Math.max(w,0)*Math.max(h,0);

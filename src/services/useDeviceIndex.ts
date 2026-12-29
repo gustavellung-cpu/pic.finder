@@ -4,7 +4,7 @@ import {saveDeviceAnalysis} from './libraryStorage';
 import {photoData} from './photoStore';
 import type {IndexedAsset, ImageAnalysis} from './picfinderEngine';
 
-type Response={analysis?:ImageAnalysis; colorOnly:boolean; error?:boolean};
+type Response={analysis?:ImageAnalysis; colorOnly:boolean; refined?:boolean; error?:boolean};
 
 export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetStateAction<IndexedAsset[]>>,enabled:boolean){
   const [progress,setProgress]=useState('');
@@ -50,7 +50,7 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
           if(!latest.current.some(item=>item.localIdentifier===id&&item.imageUrl===a.imageUrl))continue;
           setProgress('Lokal AI · '+(index+1)+' av '+pending.length);
           if(index===0)waiting=setTimeout(()=>{
-            if(generation.current===batch)setProgress('Förbereder lokal AI · första hämtningen är ca 25 MB');
+            if(generation.current===batch)setProgress('Förbereder lokal AI · första hämtningen är ca 32 MB');
           },4500);
           const source=await photoData(a.thumbnailUrl||a.imageUrl).catch(()=>'');
           if(!source){incomplete=true;continue}
@@ -71,12 +71,12 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
           });
           if(generation.current!==batch)return;
           clearTimeout(waiting);
-          const {analysis,colorOnly}=result;
+          const {analysis,colorOnly,refined}=result;
           if(!analysis){incomplete=true;continue}
-          if(colorOnly)incomplete=true;
+          if(colorOnly||refined===false)incomplete=true;
           setAssets(prev=>prev.map(item=>item.localIdentifier===id && item.imageUrl===a.imageUrl?
-            attachDeviceAnalysis(item,analysis,colorOnly):item));
-          await saveDeviceAnalysis(a,analysis,colorOnly).catch(()=>{incomplete=true});
+            attachDeviceAnalysis(item,analysis,colorOnly,refined):item));
+          await saveDeviceAnalysis(a,analysis,colorOnly,refined).catch(()=>{incomplete=true});
         }
       }catch{
         incomplete=true;
@@ -95,5 +95,8 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
     void run();
   },[enabled,assets,attempt,setAssets,progress]);
 
-  return {progress,failed,retry:()=>retry(n=>n+1)};
+  // An import can append the next batch during an active pass. Do not
+  // announce completion between two passes while photos are still waiting.
+  const waiting=enabled&&!progress&&assets.some(a=>needsDeviceIndex(a)&&!tried.current.has(a.localIdentifier));
+  return {progress:waiting?'Förbereder lokal AI…':progress,failed,retry:()=>retry(n=>n+1)};
 }

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState, type ReactNode, type Dispatch, type SetStateAction} from 'react';
 import {ChevronRight, CloudOff, Images, Pause, RefreshCw, ScanText, Sparkles, ShieldCheck, X} from 'lucide-react';
 import {AuroraPhoto} from './AuroraPhoto';
+import {canPickFolder,libraryAction} from './LibraryAccess';
 import {leaveLayer} from './panelMotion';
 import {PhotoProgress} from './PhotoProgress';
 import {createLocalLibrary} from './LocalLibrary';
@@ -19,9 +20,9 @@ const browserTest = import.meta.env.MODE === 'phone-test';
 function TestInfo({close}: {close: () => void}) {
   return <Sheet title="Testa PicFinder" close={close}>
     <p className="ai-model">Lokal AI · Utan API-kostnad</p>
-    <p>Välj några bilder från kamerarullen. Första gången hämtas de lokala modellerna och deras körmiljö, cirka 25 MB. Vänta tills bilderna har analyserats.</p>
+    <p>Lägg till flera foton eller en bildmapp. Första gången hämtas de lokala modellerna och deras körmiljö, cirka 32 MB. Vänta tills bilderna har analyserats.</p>
     <p>Prova sökförslagen eller skriv vad du letar efter. Du kan också lägga till namn och egna beskrivningar i bilddetaljerna.</p>
-    <p>Testbilderna sparas i ett separat bibliotek i den här webbläsaren. De skickas inte till OpenAI. Hela kamerarullen och Astra kräver Android-appen.</p>
+    <p>Testbilderna sparas i ett separat bibliotek i den här webbläsaren. De skickas inte till OpenAI. Automatisk synk av kamerarullen kräver en installerad iOS- eller Android-app.</p>
     <button className="pf-add" onClick={close}>Tillbaka till biblioteket</button>
   </Sheet>;
 }
@@ -163,17 +164,18 @@ function useAssistant(items: IndexedAsset[], setItems: Dispatch<SetStateAction<I
       <i aria-hidden="true"/><span aria-live="polite">{state}</span>
     </button>;
   }
-  function welcome(pick: () => void, locked: boolean) {
+  function welcome(pick: () => void, locked: boolean, openLibrary: () => void) {
     return <section className="pf-welcome" aria-labelledby="pf-start-title">
       <AuroraPhoto/>
       <div className="pf-welcome-copy">
         <h1 id="pf-start-title">Hitta dina <em>ögonblick</em></h1>
         <p>{active ? 'Du godkänner molnanalys efter synk. Bilder du väljer manuellt skickas direkt till Astra.' :
+          browserTest ? (canPickFolder ? 'På webben väljer du en hel mapp eller flera bilder. Sök sedan med egna ord.' : 'Välj flera foton samtidigt. Full åtkomst till kamerarullen kräver mobilappen.') :
           'Sök med egna ord efter personer, platser och små detaljer i dina bilder.'}</p>
         {browserTest ? <>
-          <button className="pf-add pf-all-photos" disabled={locked} onClick={pick}><Images size={20}/>Välj bilder</button>
-          <button className="pf-pick" onClick={settings}>Så fungerar testet<ChevronRight size={16}/></button>
-          <p className="pf-local-hint"><ShieldCheck size={15}/>Gratis test · Bilderna stannar här</p>
+          <button className="pf-add pf-all-photos" disabled={locked} onClick={openLibrary}><Images size={20}/>{libraryAction}</button>
+          <button className="pf-pick" disabled={locked} onClick={pick}>Välj enskilda bilder<ChevronRight size={16}/></button>
+          <button className="pf-local-hint" onClick={settings}><ShieldCheck size={15}/>Så fungerar testet</button>
         </> : <>
           {primary()}
           <button className="pf-pick" disabled={locked} onClick={pick}>Välj bilder<ChevronRight size={16}/></button>

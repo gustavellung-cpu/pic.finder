@@ -21,6 +21,9 @@ export function smartAlbums(photos:IndexedAsset[]){
     }
     const names=new Set((a.analysis?.objects||[]).map(o=>o.name.toLocaleLowerCase('sv-SE')));
     for(const [label,words] of themes)if(words.some(w=>names.has(w)))labels.add(label);
+    const headcount=a.describedPeople?.total??a.analysis?.objects?.reduce((sum,o)=>
+      sum+(o.name==='person'?(o.count??1):0),0)??0;
+    if(headcount>=3)labels.add('Gruppbilder');
     if(a.analysis?.objects?.some(o=>o.name==='person' && o.attributes?.includes('delvis')))labels.add('Personer vid bildkanten');
     for(const label of labels){
       if(!groups.has(label))groups.set(label,[]);

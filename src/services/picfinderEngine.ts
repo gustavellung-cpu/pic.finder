@@ -1,4 +1,5 @@
 import {equivalents,subjectTerms} from './photoVocabulary.ts';
+import {peoplePhrases} from './peopleQuery.ts';
 export interface DetectedObject {
   name: string;
   count?: number;
@@ -21,6 +22,7 @@ export interface ImageAesthetics {
 }
 
 export interface ImageAnalysis {
+  uncertainPeople?: boolean;
   suggestedTitle?: string;
   primarySubject?: string;
   description: string;
@@ -326,7 +328,7 @@ const months = 'januari februari mars april maj juni juli augusti september okto
 const seasons = new Map([
   ['våren','vår'], ['sommaren','sommar'], ['hösten','höst'], ['vintern','vinter']
 ]);
-const quantities = new Map(['noll','ett','två','tre','fyra','fem','sex','sju','åtta','nio','tio'].map((word,i)=>[word,String(i)]));
+const quantities = new Map(['noll','ett','två','tre','fyra','fem','sex','sju','åtta','nio','tio','elva','tolv'].map((word,i)=>[word,String(i)]));
 const aliases = new Map([
   ['människor','person'], ['människa','person'], ['personer','person'], ['personerna','person'],
   ['people','person'], ['persons','person'],
@@ -470,13 +472,15 @@ function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof i
       continue;
     }
     if(!matches.length){
-      if(partial && subject==='person')return null;
+      if((partial || n) && subject==='person')return null;
       continue;
     }
     if(!partial && !colors.length && !place && !n)continue;
+    if(subject==='person' && n && !partial && !place && !colors.length && index.uncertainPeople && op!=='minst')return null;
     const candidates=matches.filter(o=>(!partial || o.partial) && (!place || !o.places.length || o.places.includes(place))
       && (labelled && !n && !partial && !place || !o.colors.length || colors.every(c=>o.colors.includes(c))));
     if(!candidates.length)return null;
+    if(n && subject==='person' && candidates.some(o=>o.count==null))return null;
     if(colors.length && candidates.some(o=>o.colors.length))bonus+=3;
     if(partial)bonus+=2;
     if(place && candidates.some(o=>o.places.includes(place)))bonus+=2;
@@ -505,7 +509,7 @@ function alternatives(query:string){
 function descriptionTokens(text:string){
   // Remove conversational scaffolding only in its phrase context. Preserve
   // subjects, actions, quantities, explicit relations and exact quotations.
-  const spoken=(' '+text+' ')
+  const spoken=(' '+peoplePhrases(text)+' ')
     .replace(/^ (?:jag (?:skulle vilja|vill gärna) (?:se|hitta|ha)|(?:jag |vi )?letar efter|(?:kan du |skulle du kunna )?(?:plocka fram|ta fram|leta upp|leta fram|visa mig|hitta åt mig)) /u,' ')
     .replace(/ (?:på|i) (?:(?:en|ett) (?:och samma |enda )?|samma )?(?:bild|foto|fotografi)(?= )/gu,' ')
     .replace(/ (?:finns|syns|är) (?:med )?(?:ihop|tillsammans)(?= )/gu,' ')
@@ -662,7 +666,7 @@ function indexPhoto(a:IndexedAsset) {
     const dateWords=Number.isFinite(date.getTime())?[getSeason(date),months[date.getMonth()],String(date.getFullYear())]:[];
     const all=[...title,...tags,...objectWords,...ocr,...body,...notes,...dateWords];
     return {title,ocr,subjects,relations,notes,noteLines,noteCounts:explicitCounts(noteLines),backdrop,objectWords,tags,body,dateWords,all,
-      describedPeople:a.describedPeople};
+      describedPeople:a.describedPeople,uncertainPeople:!!analysis?.uncertainPeople};
 }
 
 // The app replaces updated assets immutably. Weak keys free the index with the photo.

@@ -1,0 +1,83 @@
+name: Installed iPhone app local search
+on:
+  push:
+    branches: [codex/ios-search-check, codex/ios-camera-roll, codex/library-groups-recall]
+    paths: ['ios/phone/**', 'src/**', 'build-pages.mjs', '.github/workflows/iphone-local-search.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: ios/phone
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Select Xcode and a clean iPhone
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun simctl list runtimes
+          id=$(xcrun simctl list devices available -j | python3 search-test/device.py)
+          echo "DEVICE=$id" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$id"
+      - name: Stage the app, verified offline models and public test photos
+        timeout-minutes: 10
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix ../..
+          npm ci --ignore-scripts --no-audit --no-fund
+          node prepare.mjs
+          node search-test/prepare-test.mjs
+          if ! ruby -rxcodeproj -e 'puts Xcodeproj::VERSION'; then
+            gem install xcodeproj --version 1.27.0 --no-document --user-install
+          fi
+          ruby search-test/permission-target.rb
+      - name: Build PicFinder for the simulator
+        timeout-minutes: 25
+        run: |
+          set -eo pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme PhotoCheck -configuration Debug -destination "id=$DEVICE" -derivedDataPath DerivedData -disablePackageRepositoryCache ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- build-for-testing | tail -70
+      - name: Wait for the simulator system apps
+        timeout-minutes: 14
+        run: xcrun simctl bootstatus "$DEVICE" -b > boot.log && tail -4 boot.log
+      - name: Seed the disposable camera roll and install the signed simulator bundle
+        timeout-minutes: 12
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          xcrun simctl addmedia "$DEVICE" ios/App/App/public/test-assets/P{0,1,2,3,4}.jpg
+          xcrun simctl install "$DEVICE" DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl privacy "$DEVICE" grant photos com.picfinder.ios
+      - name: Check PhotoKit authorization and handle a system prompt if needed
+        timeout-minutes: 20
+        run: |
+          set -euxo pipefail
+          dir=$(xcrun simctl get_app_container "$DEVICE" com.picfinder.ios data)
+          xcrun simctl launch "$DEVICE" com.picfinder.ios --read-access-status
+          for n in {1..100}; do
+            if [[ -s "$dir/Documents/authorization.txt" ]]; then break; fi
+            sleep 1
+          done
+          xcrun simctl terminate "$DEVICE" com.picfinder.ios || true
+          cat "$dir/Documents/authorization.txt" | tee evidence/authorization.txt
+          if ! grep -q '^authorized$' evidence/authorization.txt; then
+            xcodebuild test-without-building -xctestrun DerivedData/Build/Products/*.xctestrun -destination "id=$DEVICE" -parallel-testing-enabled NO | tee evidence/permission-test.log
+          fi
+      - name: Verify the access screen, six camera roll photos and local searches
+        timeout-minutes: 19
+        run: bash search-test/verify.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PicFinder-installed-iOS
+          path: ios/phone/evidence/
+          if-no-files-found: warn
+          retention-days: 7

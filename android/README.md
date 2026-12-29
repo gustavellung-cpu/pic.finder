@@ -24,7 +24,7 @@ Tryck på statusen vid logotypen för att öppna AI-inställningarna. Välj ett 
 
 ## Testa utan Android-telefon
 
-[Öppna webbtestet i Safari eller Chrome](https://picfinder-gfiq.onrender.com/test/). Tryck på **Välj bilder**, välj ett par foton och vänta på lokal analys. Första gången hämtas körmiljö och modeller på cirka 25 MB. När analysen är klar kan du söka på exempelvis ”hund” eller ”buss med fyra personer”. I Safari kan du välja **Dela → Lägg till på hemskärmen**.
+[Öppna webbtestet i Safari eller Chrome](https://picfinder-gfiq.onrender.com/test/). Tryck på **Lägg till ett bildbibliotek**, eller på **Ge tillgång till alla bilder** på iPhone. Välj en mapp med undermappar om webbläsaren stöder det eller flera enskilda foton och vänta på lokal analys. Automatisk åtkomst till kamerarullen kräver mobilappen. Första gången hämtas körmiljö och modeller på cirka 32 MB. När analysen är klar kan du söka på exempelvis ”gruppbild”, ”ett gäng personer” eller ”buss med fyra personer varav två bara syns delvis”. I Safari kan du välja **Dela → Lägg till på hemskärmen**.
 
 Webbtestet har ett eget bibliotek i webbläsaren. Det saknar automatisk kamerarullesynk, molnanrop och kassa. Enskilda foton kan tas bort från kopian i bilddetaljerna. `npm run build` bygger både webbappen och `dist/test/`. APK:n byggs separat med `npm run android`.
 
@@ -39,7 +39,7 @@ Använd Android 10 eller senare och en uppdaterad Android System WebView. Androi
 
 ## Bildanalys och sökning
 
-**Lokal sökning** är förvald vid start. MediaPipe och modellerna för objekt och motiv hämtas första gången, cirka 25 MB. Kontrollsummorna verifieras. Befintliga analyser, egna anteckningar och AI-beskrivningar kan sökas utan API-krediter.
+**Lokal sökning** är förvald vid start. MediaPipe och modellerna för objekt och motiv hämtas första gången, cirka 32 MB. Kontrollsummorna verifieras. Befintliga analyser, egna anteckningar och AI-beskrivningar kan sökas utan API-krediter.
 
 **Molnanalys kostar API-krediter** och kräver en separat aktivering.
 

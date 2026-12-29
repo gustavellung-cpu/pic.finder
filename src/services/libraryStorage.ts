@@ -688,7 +688,7 @@ export function parseLibraryBackupJson(rawJson: string): {
 
 
 // Merge only the new local fields so a concurrent rename, favourite or deletion survives.
-export async function saveDeviceAnalysis(source:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean) {
+export async function saveDeviceAnalysis(source:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean,refined=true) {
   const db=await openLibraryDb();
   try{
     await new Promise<void>((resolve,reject)=>{
@@ -698,7 +698,7 @@ export async function saveDeviceAnalysis(source:IndexedAsset, analysis:ImageAnal
       request.onsuccess=()=>{
         const current:IndexedAsset|undefined=request.result;
         if(!current || current.imageUrl!==source.imageUrl)return;
-        const next=attachDeviceAnalysis(current,analysis,colorOnly);
+          const next=attachDeviceAnalysis(current,analysis,colorOnly,refined);
         if(next!==current)store.put(next);
       };
       tx.oncomplete=()=>resolve();

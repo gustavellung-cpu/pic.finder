@@ -1,0 +1,39 @@
+.pf .pf-import{
+  color:#f5f6ff;background:none;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,500px);
+  max-width:100%;max-height:94dvh;padding:0;border:0;border-radius:28px 28px 0 0;overscroll-behavior:contain;
+}
+.pf .pf-import::backdrop{background:#010517a8;backdrop-filter:blur(8px)}
+.pf .pf-import section{
+  padding:22px 22px calc(22px + env(safe-area-inset-bottom,0px));border-radius:inherit;
+  background:radial-gradient(ellipse at 92% -20%,#7049b449,transparent 58%),linear-gradient(170deg,#1b284f,#0c1027);
+  border:1px solid #e6eaff27;box-shadow:0 -4px 35px #0b133959;
+}
+.pf .pf-import header,.pf .pf-import footer,.pf .pf-import button,.pf .pf-import header span{
+  display:flex;align-items:center;gap:10px;justify-content:center;
+}
+.pf .pf-import header span,.pf .pf-import header button{
+  width:44px;height:44px;border-radius:50%;background:#c9caff19;border:1px solid #ffffff20;
+}
+.pf .pf-import header span{color:#c7c1ff;border-radius:15px}
+.pf .pf-import h2{flex:1;font-size:clamp(18px,5.3vw,23px);font-weight:730;letter-spacing:-.03em}
+.pf .pf-import p{font-size:15px;line-height:1.45;color:#cdd5f3;margin:13px 0 20px;text-align:left;white-space:normal}
+.pf .pf-import footer{justify-content:flex-start;align-items:flex-start;color:#bdcbe5;font-size:13px;line-height:1.4;border-top:1px solid #ffffff1e;padding-top:16px}
+.pf .pf-import footer svg{flex:none;color:#75dfce}
+.pf .pf-import button{min-height:44px;color:inherit;transition:transform .18s ease-out}
+.pf .pf-import button:active{transform:scale(.97)}
+.pf .pf-import .pf-import-action{font-size:16px;min-height:52px;font-weight:650;width:100%;border-radius:17px;border:1px solid #d5daff3d;background:#b1bbff15}
+.pf .pf-import .pf-import-action:first-of-type{background:linear-gradient(118deg,#5265ef,#792ce0);box-shadow:0 6px 24px #552ad13d;color:white}
+.pf .pf-import .pf-import-action+p,.pf .pf-import input+p{font-size:14px;margin-top:8px}
+.pf .pf-import input[hidden]{display:none}
+.pf .pf-import-trigger{width:100%;margin:12px auto 0;min-height:48px}
+.pf .pf-import-caption{font-size:13px;line-height:1.4;margin:8px auto 0;opacity:.86}
+.pf[data-theme=light] .pf-import{color:#192044}
+.pf[data-theme=light] .pf-import section{background:linear-gradient(160deg,#ecebff,white)}
+.pf[data-theme=light] .pf-import p,.pf[data-theme=light] .pf-import footer{color:#404c68}
+.pf[data-theme=light] .pf-import header span,.pf[data-theme=light] .pf-import header button,.pf[data-theme=light] .pf-import footer svg{color:#5347bc}
+.pf[data-theme=light] .pf-import .pf-import-action:not(:first-of-type){background:#dee3ff}
+@media (prefers-reduced-motion:no-preference){
+ .pf .pf-import[open]{animation:pfLibraryIn .28s cubic-bezier(.18,.92,.3,1)}
+ @keyframes pfLibraryIn{from{transform:translateY(38px);opacity:0}to{transform:none;opacity:1}}
+}
+@media (max-height:550px){.pf .pf-import section{padding-top:12px}.pf .pf-import p{margin:8px 0 12px}}
