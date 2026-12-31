@@ -49,9 +49,26 @@ function palette(image:Pixels,box?:Detection['boundingBox'],mask?:Uint8Array) {
     .sort((a,b)=>b[1]-a[1]).slice(0,box?2:3).map(([c])=>c);
 }
 
+// Brightness describes these pixels, not a time of day or the colour of
+// an individual object. Ignore transparent padding and isolated light spots.
+function lowLight({data,width,height}:Pixels) {
+  let total=0, dark=0, sum=0;
+  const stride=Math.max(1,Math.floor(Math.min(width,height)/64));
+  for(let y=0;y<height;y+=stride)for(let x=0;x<width;x+=stride){
+    const i=4*(y*width+x);
+    if(data[i+3]<160)continue;
+    const value=(54*data[i]+183*data[i+1]+19*data[i+2])/256;
+    total++;
+    sum+=value;
+    if(value<75)dark++;
+  }
+  return total>0&&dark/total>=.68&&sum/total<72;
+}
+
 export function describeDevicePhoto(pixels:Pixels,detections:Detection[],options?:{refined:boolean,uncertainPeople:boolean}):ImageAnalysis {
   const dominantColors=palette(pixels);
   const tags=new Set<string>();
+  if(lowLight(pixels))tags.add('mörk');
   const {width,height}=pixels;
   const mask=new Uint8Array(width*height);
   const items=detections.flatMap(d=>{

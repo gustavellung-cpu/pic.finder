@@ -1,9 +1,14 @@
-import {computeLexicalScores, type IndexedAsset} from './picfinderEngine';
+import type {IndexedAsset} from './picfinderEngine';
+import {PreviewIndex} from './previewIndex';
 
-// Only lightweight fields arrive here. The worker and its lexical index are
-// released after the query, so long captions don't remain in the WebView heap.
-const items: IndexedAsset[] = [];
-self.onmessage = ({data}: MessageEvent<{photos?: IndexedAsset[]; query?: string}>) => {
-  if (data.photos) items.push(...data.photos);
-  if (data.query) self.postMessage(computeLexicalScores(data.query, items));
+export type PreviewMessage={photos:IndexedAsset[]}|{remove:string[]}|{query:string;id:number};
+export type PreviewResult={id:number;scores:Record<string,number>};
+
+// Changes and requests share an ordered port. No image bytes, AI session,
+// embeddings or proof tokens are needed for a local search.
+const index=new PreviewIndex();
+self.onmessage=({data}:MessageEvent<PreviewMessage>)=>{
+  if('photos' in data)for(const photo of data.photos)index.put(photo);
+  else if('remove' in data)for(const id of data.remove)index.remove(id);
+  else self.postMessage({id:data.id,scores:index.search(data.query)} satisfies PreviewResult);
 };

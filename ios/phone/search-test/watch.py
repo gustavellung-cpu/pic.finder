@@ -17,9 +17,9 @@ def validate(report, pid):
         raise ValueError("Wrong app or stale test session")
     if report["scheme"] != "capacitor:" or report["platform"] != "ios":
         raise ValueError("Expected the installed iOS web view")
-    if report["prompt"] != "Ge tillgång till alla bilder":
+    if report["prompt"] != "Tillåt alla bilder":
         raise ValueError("Unexpected permission prompt")
-    if len(report["tests"]) != 18 or not all(t["ok"] and t["expected"] == t["actual"] for t in report["tests"]):
+    if len(report["tests"]) != 32 or not all(t["ok"] and t["expected"] == t["actual"] for t in report["tests"]):
         raise ValueError("Unexpected search results")
     if len(report["index"]) != 6 or not all(a["model"].endswith("lokal v5") for a in report["index"]):
         raise ValueError("Expected local analysis on every image")
@@ -56,7 +56,7 @@ def watch(folder, pid):
         if phase == "addphoto":
             subprocess.run(["xcrun", "simctl", "addmedia", os.environ["DEVICE"],
                             "ios/App/App/public/test-assets/P5.jpg"], timeout=90, check=True)
-        if phase in ("access", "gallery", "animals", "laptop", "three", "group", "results"):
+        if phase in ("access", "gallery", "animals", "laptop", "three", "group", "results", "perspectives"):
             time.sleep(0.6)
             screenshot(phase)
             (folder / (phase + ".ack")).touch()

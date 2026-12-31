@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [codex/ios-camera-roll, codex/library-groups-recall]
-    paths: ['.github/workflows/iphone-device.yml','ios/phone/PhotoLibrary.swift','ios/phone/prepare.mjs','src/iOSApp.tsx','src/services/cameraRoll.ts']
+    paths: ['.github/workflows/iphone-device.yml','ios/phone/PhotoLibrary.swift','ios/phone/prepare.mjs','src/**','build-pages.mjs']
 permissions:
   contents: read
 jobs:

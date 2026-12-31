@@ -137,15 +137,17 @@ try {
         const body = JSON.parse(options.body);
         window.checkCalls.push(method);
         let json;
-        if (method === 'session') json = {model:'gpt-6.3-astra', mode:'persistent', v:2};
+        if (method === 'session') json = {model:'gpt-6.3-astra', mode:'persistent', v:3,rank_effort:'xhigh'};
         if (method === 'describe' && body.jpeg.startsWith('/9j/')) json = {
-          image_id:body.image_id, deep_scene_description_sv:'Ett kvitto från en matbutik ligger på ett blått underlag. På kvittot står det bröd, äpplen och mjölk.',
-          deep_scene_description_en:'A grocery receipt on a blue surface lists bread, apples and milk.',
-          people_and_appearance:'Inga synliga personer eller djur.', foreground_and_background_details:'Ljust papper med mörk text, varor och priser.',
-          place_weather_and_time:'Fotograferat ovanifrån.', colors_and_visual_style:'Inköp och vardag',
-          all_visible_text_ocr:'TORGET 94 kr', exhaustive_search_terms:'kvitto receipt mat grocery torget butik store papper paper blå blue bröd bread mjölk milk äpplen apples pris price milkcarton inköp livsmedel matkasse kvittot receiptpaper varor items radbelopp kr lista vardag inköpslista'.split(' ')
+          image_id:body.image_id, literal_description_sv:'Ett kvitto från en matbutik ligger på ett blått underlag. På kvittot står det bröd, äpplen och mjölk.',
+          literal_description_en:'A grocery receipt on a blue surface lists bread, apples and milk.',
+          people_appearance_and_actions:'Inga synliga personer eller djur.', objects_colors_and_micro_details:'Ljust papper med mörk text, varor och priser.',
+          situation_and_story:'Fotograferat ovanifrån.', mood_atmosphere_and_vibe:'Inköp och vardag',
+          visible_text_ocr:'TORGET 94 kr', everyday_user_phrasings_sv:Array.from({length:10},(_,i)=>'Sökfras '+i), conceptual_associations_and_synonyms:'kvitto receipt mat grocery torget butik store papper paper blå blue bröd bread mjölk milk äpplen apples pris price milkcarton inköp livsmedel matkasse kvittot receiptpaper varor items radbelopp kr lista vardag inköpslista handling matvaror handlat kassakvitto kvittopapper underlag streckkod totalsumma kostnad total'.split(' ')
         };
-        if (method === 'match' && body.descriptions.length === 1 && !options.body.includes('base64')) json = [{
+        if (method === 'match' && !body.descriptions) json = {intent:{summary_sv:body.query,concepts:[],excluded_terms:[],text_search:false},
+    grant:'a'.repeat(36)+'@'+'b'.repeat(43)};
+        if (method === 'rank' && body.descriptions.length === 1 && !options.body.includes('base64')) json = [{
           image_id:body.descriptions[0].image_id, relevance_score:96, match_reason_sv:'kvitto med matvaror och priser'
         }];
         if (!json) throw Error('Unexpected request');
@@ -183,7 +185,7 @@ try {
       q.dispatchEvent(new Event('input',{bubbles:true}));`);
     await click('.pf-send');
     await until('document.querySelector(".ai-reason")');
-    assert.deepEqual(await evaluate('window.checkCalls'), ['session','describe','match']);
+    assert.deepEqual(await evaluate('window.checkCalls'), ['session','describe','match','rank']);
     await screen('match');
     assert.ok(await evaluate(`document.querySelector('.ai-reason').innerText.includes('96/100') &&
       document.querySelector('.ai-reason').getBoundingClientRect().bottom <= document.querySelector('.pf-head nav').getBoundingClientRect().top+1`),

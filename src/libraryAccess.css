@@ -37,3 +37,45 @@
  @keyframes pfLibraryIn{from{transform:translateY(38px);opacity:0}to{transform:none;opacity:1}}
 }
 @media (max-height:550px){.pf .pf-import section{padding-top:12px}.pf .pf-import p{margin:8px 0 12px}}
+.pf .pf-library-link,.pf .pf-all-scope,.pf .pf-full-status{
+ display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;
+ font-size:14px;line-height:1.35;color:var(--text);text-align:left;
+}
+.pf .pf-library-link,.pf .pf-all-scope{
+ min-height:44px;margin:9px 0 6px;padding:8px 13px;border:1px solid #aeb8ff36;
+ border-radius:17px;font-weight:600;background:linear-gradient(112deg,#6676ff1f,#9859f51f);
+}
+.pf .pf-library-link{width:100%}
+.pf .pf-library-link svg,.pf .pf-all-scope svg,.pf .pf-full-status svg{flex:none;color:#b5bbff}
+.pf .pf-library-link small{margin-left:auto;font-size:12px;font-weight:500;opacity:.81}
+.pf .pf-library-link:active,.pf .pf-all-scope:active{opacity:.74}
+.pf[data-theme=light] :is(.pf-library-link,.pf-all-scope,.pf-full-status) svg{color:#5540ad}
+.pf .pf-full-status{font-size:13px;font-weight:500;margin:7px 0}
+.pf .pf-full-status svg{color:#65dfca}
+@media(max-width:350px){.pf .pf-library-link small{display:none}.pf .pf-library-link svg:last-child{margin-left:auto}}
+
+.pf .pf-viewer footer:has(.pf-other-descriptions){align-items:flex-start;max-height:min(47dvh,450px);overflow-y:auto;overscroll-behavior:contain}
+.pf .pf-viewer footer:has(.pf-other-descriptions)>div{flex:1;min-width:0}
+.pf .pf-viewer footer:has(.pf-other-descriptions)>.pf-round{flex:none}
+.pf .pf-other-descriptions{margin-top:5px;border-top:1px solid #b5c3ff30;color:inherit}
+.pf .pf-other-descriptions summary{
+ display:flex;align-items:center;gap:7px;min-height:44px;list-style:none;
+ font-size:clamp(13px,3.55vw,15px);font-weight:600;cursor:pointer;white-space:normal;
+}
+.pf .pf-other-descriptions summary::-webkit-details-marker{display:none}
+.pf .pf-other-descriptions summary svg{flex:none}
+.pf .pf-other-descriptions summary svg:last-child{margin-left:auto}
+.pf .pf-other-descriptions[open] summary svg:last-child{transform:rotate(90deg)}
+.pf .pf-other-descriptions>div{display:flex;flex-wrap:wrap;gap:7px;padding-top:4px}
+.pf .pf-viewer .pf-phrase{
+ display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:44px;
+ padding:9px 12px;border:1px solid #aaaaff47;background:#928bff22;max-width:100%;
+ font:inherit;font-size:13px;font-weight:550;line-height:1.4;border-radius:16px;
+ color:inherit;white-space:normal;overflow-wrap:anywhere;text-align:left;
+}
+.pf .pf-viewer .pf-phrase:active{background:#9082ff44}
+@media (prefers-reduced-motion:no-preference){
+ .pf .pf-other-descriptions summary svg:last-child{transition:transform .23s ease}
+ .pf .pf-other-descriptions[open]>div{animation:pfOptionsIn .18s ease-out}
+ @keyframes pfOptionsIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+}

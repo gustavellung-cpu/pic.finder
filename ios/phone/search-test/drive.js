@@ -43,7 +43,7 @@
    await until(()=>$('[data-connect]')&&!$('[data-connect]').disabled);
    const button=$('[data-connect]');
    report.prompt=button.textContent.trim();
-   if(report.prompt!=='Ge tillgång till alla bilder'||button.getBoundingClientRect().height<44)
+   if(report.prompt!=='Tillåt alla bilder'||button.getBoundingClientRect().height<44)
      throw Error('Missing or inaccessible photo permission prompt');
    await capture('access');
    report.phase='index';
@@ -158,7 +158,22 @@
      ['grupp bild på ett gäng personer',['P0']],['gruppfoto med blå buss',['P0']],
      ['ett gäng personer utan buss',[]],['en gruppbild med fyra personer',['P0']],
      ['fyra personer varav tre bara syns delvis',[]],['två delvis synliga personer',['P0']],
-     ['Buss med fyra personer varav två bara syns till viss del',['P0']],['4 personer',['P0']]
+     ['Buss med fyra personer varav två bara syns till viss del',['P0']],
+     ["visa hela gänget vid bussen",["P0"]],
+     ["en bild där vi är fyra stycken",["P0"]],
+     ["två av oss är bara med till hälften",["P0"]],
+     ["alla fyra på samma kort",["P0"]],
+     ["gruppen på tre",[]],
+     ["någon kom inte med helt",["P0"]],
+     ["grupbild vid en blå buss",["P0"]],
+     ["hunden men inga personer",["P1"]],
+     ["kan du leta fram kortet med jycken",["P1"]],
+     ["den där bilden på min katt",["P2"]],
+     ["vovven alternativt kissen",["P1","P2"]],
+     ["laptopen och en mugg",["P4"]],
+     ["gruppbild med hund eller katt och buss",[]],
+     ["flera stycken på samma bild",["P0"]],
+     ['4 personer',['P0']]
    ])await search(q,expected);
    await capture('results');
    if(ids().join()==='P0'){
@@ -166,6 +181,16 @@
      await until(()=>$('.pf-viewer[open]'));
      await wait(750);
      report.detail=$('.pf-viewer footer').innerText;
+     const options=$('.pf-viewer .pf-other-descriptions');
+     if(!options)throw Error('Missing local search phrases');
+     options.querySelector('summary').click();
+     report.phrases=[...options.querySelectorAll('button.pf-phrase')].map(b=>b.textContent);
+     if(report.phrases.length<2)throw Error('Too few search phrases');
+     await capture('perspectives');
+     options.querySelector('button.pf-phrase').click();
+     await until(()=>!$('.pf-viewer[open]')&&input.value===report.phrases[0]&&ids().join()==='P0');
+     await wait(600);
+     if(ids().join()!=='P0')throw Error('Suggested search lost the photo');
    }
    report.phase=report.blocked.every(host=>host==='odml.pa.googleapis.com')&&report.tests.every(t=>t.ok)&&!report.errors.length&&report.detail?.includes('4 personer')&&report.detail.includes('2 vid bildkanten')?'passed':'failed';
  }

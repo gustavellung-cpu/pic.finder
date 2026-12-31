@@ -27,7 +27,33 @@ export type DeepDescription = Record<keyof typeof deepLimits, string> & {
   image_id: string;
   exhaustive_search_terms: string[];
 };
-export type PhotoDescription = LegacyDescription | DeepDescription;
+// V3 separates visible evidence from ways a user might remember the scene.
+export const broadLimits = {
+  literal_description_sv: 5500,
+  literal_description_en: 5500,
+  situation_and_story: 2100,
+  mood_atmosphere_and_vibe: 1800,
+  people_appearance_and_actions: 4000,
+  objects_colors_and_micro_details: 4500,
+  visible_text_ocr: 16000,
+} as const;
+export type BroadDescription = Record<keyof typeof broadLimits, string> & {
+  image_id: string;
+  everyday_user_phrasings_sv: string[];
+  conceptual_associations_and_synonyms: string[];
+};
+export type PhotoDescription = LegacyDescription | DeepDescription | BroadDescription;
+export type SearchIntent = {
+  summary_sv: string;
+  concepts: {clue: string; alternatives: string[]}[];
+  excluded_terms: string[];
+  text_search: boolean;
+};
+export const PHOTO_VERSION = 3;
+export const SHORTLIST_SIZE = 56;
+export const RANK_BYTES = 640 * 1024;
+export const MAX_PHRASE = 220;
+const broadFields = ['image_id', ...Object.keys(broadLimits), 'everyday_user_phrasings_sv', 'conceptual_associations_and_synonyms'];
 const deepFields = ['image_id', ...Object.keys(deepLimits), 'exhaustive_search_terms'];
 
 // Read only the explicit count line, never numbers printed on clothes or in OCR.
@@ -41,6 +67,13 @@ export function describedPeople(doc: PhotoDescription) {
 // Keep original documents intact on disk and on the wire, including v1 imports.
 export function summary(doc: PhotoDescription): LegacyDescription {
   if ('full_description_sv' in doc) return doc;
+  if ('literal_description_sv' in doc) return {
+    image_id: doc.image_id, full_description_sv: doc.literal_description_sv,
+    full_description_en: doc.literal_description_en, people_and_subjects: doc.people_appearance_and_actions,
+    objects_and_details: doc.objects_colors_and_micro_details, setting_and_time: doc.situation_and_story,
+    visible_text_ocr: doc.visible_text_ocr, category_and_mood: doc.mood_atmosphere_and_vibe,
+    search_keywords: doc.conceptual_associations_and_synonyms,
+  };
   return {
     image_id: doc.image_id, full_description_sv: doc.deep_scene_description_sv,
     full_description_en: doc.deep_scene_description_en, people_and_subjects: doc.people_and_appearance,
@@ -75,6 +108,32 @@ export function validImageId(v: unknown): v is string {
 function validText(v: unknown, limit: number, optional = false): v is string {
   return typeof v === 'string' && (optional || !!v.trim()) && v.length <= limit;
 }
+function distinctText(v: unknown, min: number, max: number, length: number): v is string[] {
+  return Array.isArray(v) && v.length>=min && v.length<=max && v.every(t=>validText(t,length)) &&
+    new Set(v.map(t=>t.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ').replace(/[.!?]+$/u,''))).size===v.length;
+}
+
+export function isBroadDescription(v: unknown, expected?: string): v is BroadDescription {
+  return exactKeys(v,broadFields) && validImageId(v.image_id) &&
+    (expected===undefined || v.image_id===expected) &&
+    Object.entries(broadLimits).every(([key,limit])=>validText(v[key],limit,key==='visible_text_ocr')) &&
+    distinctText(v.everyday_user_phrasings_sv,10,15,MAX_PHRASE) &&
+    distinctText(v.conceptual_associations_and_synonyms,40,60,MAX_KEYWORD);
+}
+
+export function isSearchIntent(v: unknown): v is SearchIntent {
+  if(!exactKeys(v,['summary_sv','concepts','excluded_terms','text_search']) ||
+     !validText(v.summary_sv,280) || typeof v.text_search!=='boolean' ||
+     !distinctText(v.excluded_terms,0,12,MAX_KEYWORD)) return false;
+  return Array.isArray(v.concepts) && v.concepts.length<=12 &&
+    v.concepts.every(item=>exactKeys(item,['clue','alternatives']) &&
+      validText(item.clue,MAX_KEYWORD) && distinctText(item.alternatives,0,6,MAX_KEYWORD));
+}
+
+export function descriptionVersion(doc: PhotoDescription) {
+  return 'literal_description_sv' in doc ? 3 : 'deep_scene_description_sv' in doc ? 2 : 1;
+}
+
 export function isDeepDescription(v: unknown, expected?: string): v is DeepDescription {
   if (!exactKeys(v, deepFields) || !validImageId(v.image_id)
       || (expected !== undefined && v.image_id !== expected)) return false;
@@ -86,7 +145,7 @@ export function isDeepDescription(v: unknown, expected?: string): v is DeepDescr
     && new Set(keys.map(k => k.trim().replace(/\s+/g,' ').toLowerCase().normalize('NFC'))).size === keys.length;
 }
 export function isPhotoDescription(v: unknown, expected?: string): v is PhotoDescription {
-  if (isDeepDescription(v, expected)) return true;
+  if (isBroadDescription(v,expected) || isDeepDescription(v, expected)) return true;
   if (!exactKeys(v, fields) || !validImageId(v.image_id)
       || (expected !== undefined && v.image_id !== expected)) return false;
   if (!Object.entries(textLimits).every(([key, limit]) =>
@@ -119,10 +178,10 @@ export function readPhotoMatches(raw: unknown, ids: Set<string>): PhotoMatch[] {
   return matches.sort((a, b) => b.relevance_score - a.relevance_score);
 }
 
-export function validSearchBody(v: unknown): v is {query: string; descriptions: PhotoDescription[]} {
+export function validSearchBody(v: unknown, version=2): v is {query: string; descriptions: PhotoDescription[]} {
   if (!exactKeys(v, ['query', 'descriptions']) || !validText(v.query, MAX_QUERY)) return false;
   const docs = v.descriptions;
-  return Array.isArray(docs) && docs.length > 0 && docs.length <= MAX_CANDIDATES
+  return Array.isArray(docs) && docs.length > 0 && docs.length <= (version===3 ? SHORTLIST_SIZE : MAX_CANDIDATES)
     && docs.every(d => isPhotoDescription(d)) && new Set(docs.map(d => d.image_id)).size === docs.length
-    && new TextEncoder().encode(JSON.stringify(docs)).length <= MAX_INDEX_BYTES;
+    && new TextEncoder().encode(JSON.stringify(docs)).length <= (version===3 ? RANK_BYTES : MAX_INDEX_BYTES);
 }

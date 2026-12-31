@@ -1,10 +1,8 @@
 import {useDeviceIndex} from './services/useDeviceIndex';
 import {Gallery} from './Gallery';
-import {leaveLayer} from './panelMotion';
+import {PhotoDetails} from './PhotoDetails';
 import {useEffect, useState, useRef, useMemo, type ReactNode, type Dispatch, type SetStateAction} from 'react';
-import {StoredPhoto} from './StoredPhoto';
 import {storePhoto} from './services/photoStore';
-import {Search,Heart,ImagePlus,Download,Images,X,Trash2,FolderHeart} from 'lucide-react';
 import type {IndexedAsset} from './services/picfinderEngine';
 import {loadLibraryFromIndexedDB,upsertUserAssetsInIndexedDB,deleteUserAssetsFromIndexedDB,requestPersistentStorage,optimizeImageFileForLibrary,isSupportedImageFile} from './services/libraryStorage';
 import type {PhotoAssistant} from './AndroidLibrary';
@@ -26,13 +24,13 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
  const importing=useRef(false);
  // Let the picker finish copying files before using the same thread for
  // inference in WebKit. New and existing records enter one local pass.
- const device=useDeviceIndex(assistant?.missing??items,set,loaded&&!importing.current&&!roll?.progress&&(!assistant || (assistant.ready && !assistant.active && !assistant.library.busy)));
+ const device=useDeviceIndex(assistant?.missing??items,set,loaded&&!importing.current&&!roll?.progress&&(!assistant || (assistant.ready && !assistant.progress && !assistant.library.busy)));
  const [id,open]=useState(''),[light,setLight]=useState(()=>{
   try{return localStorage.getItem('pf-light')==='1'}catch{return false}
  });
  useEffect(()=>{
    try{localStorage.setItem('pf-light',light?'1':'0')}catch{}
-   document.querySelector('meta[name=theme-color]')?.setAttribute('content',light?'#f4f6ff':assistant?'#070b19':'#080e21');
+   document.querySelector('meta[name=theme-color]')?.setAttribute('content',light?'#f4f6ff':'#070b19');
  },[light]);
  const [busy,progress]=useState('Läser biblioteket…'),[notice,announce]=useState('');
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>announce(''),4500);return ()=>clearTimeout(t)},[notice]);
@@ -102,7 +100,6 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
    finally {progress('')}
 
  }
- const button='cursor-pointer px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-sm font-semibold disabled:opacity-50';
  return <>
  <Gallery local device={device} photos={assistant?.photos??combined} cameraRoll={roll?.controls}
   stopImport={busy.startsWith('Importerar')?()=>{stopped.current=true}:undefined} theme={light?'light':'dark'} toggle={()=>setLight(!light)}
@@ -117,23 +114,11 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
   upload={add} favorite={id=>{const a=combined.find(a=>a.localIdentifier===id);if(a)void save({...a,isFavorite:!a.isFavorite})}}
   open={open} tools={()=>{}} premium={()=>{}} progress={busy||roll?.progress||''} backup={backup}/>
  {notice&&<button className="pf-toast fixed bottom-28 left-1/2 -translate-x-1/2 text-white rounded-2xl p-4" onClick={()=>announce('')}>{notice} ×</button>}
- {photo&&<dialog open aria-label="Bilddetaljer" data-theme={light?'light':'dark'} className={(assistant?'pf-edit ':'')+'pf-view pf-meta fixed inset-0 w-full h-full max-w-none max-h-none bg-slate-950/95 text-white p-5 overflow-auto z-50'}><div className="mx-auto max-w-2xl flex flex-col gap-4">
- {assistant&&<h2>Bilddetaljer</h2>}
- <button className={button+' self-end bg-white/10'} onClick={e=>assistant?leaveLayer(e.currentTarget.closest('dialog'),()=>open('')):open('')}><X/>Stäng</button><StoredPhoto className="object-contain max-h-[50vh] rounded-xl" src={photo.imageUrl} alt={photo.title}/>
- <strong className="break-all">{photo.title}</strong>
- {photo.analysis&&<p>{[photo.analysis.description,...(photo.analysis.dominantColors||[])].filter(Boolean).join(' · ')}</p>}
- <form key={id} className="grid gap-3" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void save({...photo,searchNotes:String(d.get('notes')).trim(),personOrPet:String(d.get('person')).trim(),albumCategory:String(d.get('album')).trim()}).then(ok=>{if(ok)open('')})}}>
- <input aria-label="Person" className="bg-white/10 p-3 rounded-xl" name="person" maxLength={60} defaultValue={photo.personOrPet} placeholder="Namn, separera med komma"/>
- <input aria-label="Album" className="bg-white/10 p-3 rounded-xl" name="album" maxLength={60} defaultValue={photo.albumCategory} placeholder="Album"/>
- <label className="grid gap-1.5 text-sm font-medium">
-   Egna beskrivningar
-   <textarea aria-label="Egna beskrivningar" name="notes" maxLength={1200} rows={3}
-    className="w-full rounded-xl border border-current/15 bg-slate-400/10 p-3 text-base font-normal"
-    defaultValue={photo.searchNotes || ''} placeholder={'Milo på stranden\nKvällspromenad i Visby'}/>
-   <span className="text-xs font-normal opacity-80">En beskrivning per rad. Du kan söka på ord från flera rader.</span>
-  </label>
- <div className="flex gap-2"><button className={button+' bg-violet-500'}>Spara</button><button type="button" aria-label="Favorit" className={button+' bg-white/10'} onClick={()=>save({...photo,isFavorite:!photo.isFavorite})}><Heart fill={photo.isFavorite?'pink':'none'}/></button>
- {!id.startsWith('ios:')&&<button type="button" className={button+' bg-white/10 ml-auto'} aria-label="Ta bort" onClick={async()=>{if(confirm('Ta bort kopian ur PicFinder?')){try{await deleteUserAssetsFromIndexedDB([id],true)}catch{alert('Kunde inte ta bort bilden.');return}assistant?.removed([id]);set(old=>old.filter(a=>a.localIdentifier!==id));open('')}}}><Trash2/></button>}</div></form></div></dialog>}
+ {photo&&<PhotoDetails key={id} photo={photo} light={light} save={save} close={()=>open('')}
+    remove={id.startsWith('ios:')?undefined:async()=>{
+      await deleteUserAssetsFromIndexedDB([id],true);
+      assistant?.removed([id]);set(old=>old.filter(a=>a.localIdentifier!==id));open('');
+    }}/>}
  </>
  }
 }

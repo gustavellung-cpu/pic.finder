@@ -53,7 +53,7 @@ extension SceneDelegate {
                 }
                 save(report)
                 if phase == "passed" || phase == "failed" { timer.invalidate(); return }
-                if ["access", "gallery", "animals", "laptop", "three", "group", "results"].contains(phase),
+                if ["access", "gallery", "animals", "laptop", "three", "group", "results", "perspectives"].contains(phase),
                    FileManager.default.fileExists(atPath: folder.appendingPathComponent(phase + ".ack").path) {
                     view.evaluateJavaScript("window.picFinderCaptured = '\(phase)'", completionHandler: nil)
                 }

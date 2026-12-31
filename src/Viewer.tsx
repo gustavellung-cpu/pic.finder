@@ -1,14 +1,14 @@
 import {StoredPhoto} from './StoredPhoto';
 import {leaveLayer} from './panelMotion';
-import {useEffect,useRef} from 'react';
+import {useEffect,useRef,type ReactNode} from 'react';
 import {ChevronLeft, ChevronRight, Heart, Info, X} from 'lucide-react';
 import type {IndexedAsset} from './services/picfinderEngine';
 
 type Props={photo:IndexedAsset;index:number;count:number;photos?:IndexedAsset[];move:(step:number)=>void;
-  android?:boolean;description?:string;showDescription?:()=>void;matchReason?:string;
+  android?:boolean;perspectives?:ReactNode;description?:string;showDescription?:()=>void;matchReason?:string;
   favorite:()=>void;details:()=>void;close:()=>void};
 
-export function Viewer({android,photo,index,count,photos,move:advance,favorite,details,close:dismiss,description,showDescription,matchReason}:Props){
+export function Viewer({android,photo,index,count,photos,move:advance,favorite,details,close:dismiss,description,perspectives,showDescription,matchReason}:Props){
   const touch=useRef<{x:number;y:number;time:number}|null>(null);
   const stage=useRef<HTMLDivElement>(null);
   const dialog=useRef<HTMLDialogElement>(null);
@@ -107,7 +107,8 @@ export function Viewer({android,photo,index,count,photos,move:advance,favorite,d
       </button>)}
     </div>}
     <footer><div><h2>{photo.title}</h2><p className={matchReason?'ai-match-full':undefined}>{matchReason || description || photo.analysis?.description || 'Foto'}</p>
-      {showDescription&&<button className="ai-inspect" onClick={showDescription}><img src="./stars.svg" width="21" alt=""/>AI-beskrivning</button>}</div>
+      {showDescription&&<button className="ai-inspect" onClick={showDescription}><img src="./stars.svg" width="21" alt=""/>AI-beskrivning</button>}
+      {perspectives}</div>
       <button className="pf-round" onClick={details} aria-label="Bilddetaljer"><Info/></button></footer>
   </dialog>
 }

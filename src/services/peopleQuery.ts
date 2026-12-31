@@ -15,6 +15,24 @@ const counted = new RegExp('^('+howMany+')(?: (?:st|stycken))?(?: '+plurals+')?(
 const several = phrase('(?:en grupp (?:av |med )?|grupp (?:av |med )?|flera (?:stycken )?|ett antal |några |multiple |several |a few )'+plurals);
 const groupPeople = phrase(crowd+' (?:av |med )?'+plurals);
 const otherSubjects='(?:katter|hundar|djur|hästar|fåglar|cyklar|bilar|hundvalpar|kattungar|dogs|cats|animals|cars|bikes)';
+// An omitted noun after "vi är fyra" is a person count. Preserve explicit
+// nouns such as "fyra hundar", and never read a year as a head count.
+const countTogether = phrase('(?:när |där )?(?:vi|oss|de) (?:är |va |var |blev )?('+howMany+')(?: (?:stycken|st))? (?:tillsammans|ihop|i en grupp|i samma grupp)');
+const countVisible = phrase('('+howMany+') (?:st|stycken) (?:som )?(?:är med|syns|finns med)(?= i | på )');
+const visibleGroup = phrase('(?:man ser |ser |syns |är med )?alla ('+amount+')(?= (?:på |i |$))');
+const partsVisible = phrase('(?:bara |endast )?(?:halva kroppen|delar av kroppen|en del|delar|en del av kroppen) (?:på |av )?('+amount+') av (?:personerna|människorna|dem|oss)');
+const halfPeople = phrase('('+amount+') (?:halva|delvis synliga|halvt synliga) (?:personer|människor)');
+const weCount = phrase('(?:när |där |bara |alla )?(?:vi|oss|de) (?:är |va |var |blev )?('+howMany+')(?: (?:stycken|st))?(?= (?:på |i |vid |med |som |utan |varav |och |där |$))');
+const countInPicture = phrase('(?:bara |alla |precis |exakt )?('+howMany+')(?: (?:stycken|st))? (?:på|i) (?:en |ett |samma )?(?:bild|bilden|foto|fotot|kort|kortet)');
+const totalBeforePart=phrase('('+howMany+')(?: (?:stycken|st))?(?= (?:varav |därav |av vilka ))');
+// Only an explicit total and an explicit, exact visible subset permit this
+// subtraction. "Minst" and "ungefär" must not create invented exact counts.
+const exactSplit=phrase('(?:vi (?:var|är) |alla )?('+amount+')(?: '+plurals+'| stycken)? (?:men |varav |där )(?:bara |endast )('+amount+')(?: av (?:oss|dem))? (?:syns helt|är helt synliga|är med helt)');
+const amountValue=(word:string)=>/^\d+$/.test(word)?Number(word):
+  Math.max('noll en två tre fyra fem sex sju åtta nio tio elva tolv'.split(' ').indexOf(word),
+    'zero one two three four five six seven eight nine ten'.split(' ').indexOf(word),word==='ett'?1:-1);
+const allPresent=phrase('(?:alla|vi|oss) ('+amount+') (?:är|var|kom) med');
+const countFriends = phrase('('+howMany+') (?:vänner|kompisar|polare)');
 const numberedObjects=phrase('(?:en grupp|grupp|'+crowd+') (?:på |av |med |om )?('+amount+') ('+otherSubjects+')');
 const groupObjects=phrase('(?:en grupp|grupp|'+crowd+') (?:av |med )?('+otherSubjects+')');
 const half = '(?:delvis|till hälften|till viss del|inte helt|bara lite|halvvägs)';
@@ -42,8 +60,48 @@ function asGroup(rest:string) {
 // a number. "Flera" or "en grupp personer" keeps its existing lower bound of two.
 export function peoplePhrases(input:string) {
   let text=(' '+input.trim()+' ')
+    .replace(/ (?:vi|de) va (?=\d|två |tre |fyra |fem |sex |sju |åtta |nio |tio )/gu,' vi var ')
+    .replace(/ (?:nån|någon) (?:som )?(?:bara )?sticker in i (?:bild|bilden|fotot)(?= )/gu,' någon delvis')
+    .replace(/ (?:person(?:erna|er|en)?|människa|människor|någon) (?:som )?(?:bara |endast )?(?:är |var |kom )?(?:bara |endast )?med (?:lite|till hälften|delvis)(?= )/gu,
+      m=>' '+m.trim().split(' ')[0]+' delvis')
+    .replace(/ (?:syns|syntes) (?:bara |endast )?lite (?=i kanten |i bildkanten |vid kanten |vid bildkanten )/gu,' ')
+    .replace(/ (?:(?:syns|syntes) (?:bara|endast)|(?:bara|endast) (?:syns|syntes)) lite(?= )/gu,' delvis')
+    .replace(/ (?:hamnar|hamnat|hamnade|kom|är|var|nästan|bara|till hälften) (?=delvis utanför |utanför (?:bilden|bild) |i bildkanten |halvvägs ute ur )/gu,' ')
+    .replace(/ (?:halvvägs|delvis|till hälften) ute ur (?:bilden|bild|fotot)(?= )/gu,' delvis')
+    .replace(/ (?:klippt|kapad) (?=i kanten |i bildkanten |vid kanten |vid bildkanten )/gu,' ')
+    .replace(/ i (?:ena|den ena) (?=kanten |bildkanten )/gu,' i ')
+    .replace(/ (?:någon|nån) (?:halv|delvis synlig) (?:person|människa)(?= )/gu,' någon delvis')
+    .replace(/ (?:man ser |jag ser )?(?:bara |endast )?(?:del|delar|en bit|en del|hälften) av (?:någon|nån|personen|människan|en person)(?= )/gu,' någon delvis')
+    .replace(/ halva (?:någon|personen) syns(?= )/gu,' någon delvis')
+    .replace(partsVisible,' $1 delvis personer')
+    .replace(halfPeople,' $1 delvis personer')
+    .replace(countTogether,' $1 personer')
+    .replace(countVisible,' $1 personer')
+    .replace(visibleGroup,' $1 personer')
     .replace(/ (\d+)(?:st(?:ycken)?)?(?=pers(?:oner)? | )/gu,' $1')
     .replace(/ (\d+)(?=pers(?:oner)? )/gu,' $1 ')
+    .replace(/ (?:vi|oss|de) (?:alla |allihop |allihopa )?(?:var |är )?(?:samlade|samlats|allihop|allihopa)(?= )/gu,' minst 3 personer')
+    .replace(/ (?:när |där )?(?:vi|de) som (?:står|sitter|är) (?=vid |på |i |med )/gu,' minst 2 personer ')
+    .replace(/ (?:allihop|allihopa)(?= )/gu,' minst 3 personer')
+    .replace(/^(?: grupper| (?:bilder|foton) på grupper) $/u,' minst 3 personer ')
+    .replace(/ (?:lite |till en del )(?=avklippt|skymd|beskuren|beskurna|utanför )/gu,' ')
+    .replace(/ (?:bara |endast )?syns (?:bara |lite )?(?=i bildkanten |vid bildkanten )/gu,' syns ')
+    .replace(/ (?:där |som )?man (?:bara )?ser (?:bara )?(?:en del|delar) av (?=\d+ |två |tre |fyra )/gu,' delvis ')
+    .replace(exactSplit,(raw:string,total:string,whole:string,offset:number,full:string)=>{
+      if(/(?:minst|högst|ungefär|omkring|cirka|least|most)$/.test(full.slice(0,offset)))return raw;
+      const n=amountValue(total),remaining=n-amountValue(whole);
+      return remaining>0&&remaining<n?' '+n+' personer varav '+remaining+' delvis personer':raw;
+    })
+    .replace(allPresent,' $1 personer')
+    .replace(totalBeforePart,' $1 personer')
+    .replace(weCount,' $1 personer')
+    .replace(countInPicture,' $1 personer')
+    .replace(countFriends,' $1 personer')
+    .replace(/ (?:flera|ett par eller flera) (?:st|stycken) (?=på (?:samma |en )?(?:bild|kort|foto) )/gu,' minst 2 personer ')
+    .replace(/ (?:mer|fler) än (?:en|ett|1) (?:person|människa)(?= )/gu,' minst 2 personer')
+    .replace(/ (?:gruppen|gänget|sällskapet) (?:med|på|om) (?=\d|två |tre |fyra |fem |sex |sju |åtta |nio |tio )/gu,' en grupp på ')
+    .replace(/ (?:halvt|halvvägs|delvis) utanför (?:bild|bilden|fotot|ramen)(?= )/gu,' delvis')
+    .replace(/ (?:bara |enbart )?(?:delar av kroppen|halva kroppen|en halv person)(?= )/gu,' delvis person')
     .replace(range,(_,lo:string,hi:string)=>' minst '+single(lo)+' personer högst '+single(hi)+' personer')
     .replace(/ (?:vi|oss|alla vi|alla oss) (två|tre|fyra|fem|sex|sju|åtta|nio|tio|[2-9])(?= )/gu,' $1 personer')
     .replace(/ (?:en |ett )?(trio|kvartett)(?: (?:av |med )?(?:personer|människor))?(?= )/gu,

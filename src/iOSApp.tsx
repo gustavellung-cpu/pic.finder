@@ -110,20 +110,20 @@ export default function IOSApp(){
      set(old=>old.map(p=>p.localIdentifier===a.localIdentifier?next:p));
    }finally{if(running)void sync()}
  }
- const controls=<section className="pf-roll" aria-label="Kamerarulle" data-access={access} data-done={stats.done}
+ const controls=<section className="pf-roll" data-connected={connected} aria-label="Kamerarulle" data-access={access} data-done={stats.done}
     data-count={items.length} data-reused={stats.reused} data-missed={stats.missed}>
    <div className="pf-roll-line">
      <Images size={19} aria-hidden="true"/>
      <div><strong>Kamerarulle</strong>
-       <p>{!connected?'Analysera automatiskt på din iPhone.':paused?'Pausad · bilderna är dolda':(access==='limited'?'Begränsad åtkomst':'Automatisk')+' · '+(stats.done-stats.missed)+' av '+items.length+' klara'}</p>
+       <p>{!connected?'Analysera automatiskt på din iPhone.':paused?'Pausad · bilderna är dolda':(access==='limited'?'Bara valda bilder':'Hela biblioteket')+' · '+(stats.done-stats.missed)+' av '+items.length+' klara'}</p>
      </div>
      {!connected ? null :
        <button type="button" aria-label="Kamerarullens inställningar" aria-expanded={options} onClick={()=>expand(!options)}><Settings2 size={19}/></button>}
    </div>
    {!connected && access!=='denied' && <>
-     <p>Välj full åtkomst i iOS för att söka i hela kamerarullen. Dina original ändras inte.</p>
+     <p className="pf-access-tip">Välj full åtkomst i iOS. Dina original ändras inte.</p>
      <button type="button" disabled={!!progress} data-connect onClick={()=>void sync(true)}>
-       <Images size={19} aria-hidden="true"/>Ge tillgång till alla bilder
+       <Images size={19} aria-hidden="true"/>Tillåt alla bilder
      </button>
    </>}
    {message&&<p role="status">{message}</p>}
@@ -135,7 +135,7 @@ export default function IOSApp(){
    </div>}
    {(options||access==='denied'||access==='limited')&&<button type="button"
      data-connect={access!=='full'||undefined} onClick={()=>void openSettings()}>
-     {access==='full'?'Ändra bildåtkomst':'Ge tillgång till alla bilder'}</button>}
+     {access==='full'?'Ändra bildåtkomst':'Tillåt alla bilder'}</button>}
    {(access==='denied'||access==='limited')&&<p>Öppna Bilder i appens inställningar och välj full åtkomst. Du kan behålla ditt nuvarande val.</p>}
    {options&&<div className="pf-roll-more">
       <label><input type="checkbox" checked={icloud} onChange={e=>{

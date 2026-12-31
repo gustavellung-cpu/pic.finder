@@ -95,3 +95,19 @@ test('an optional model failure leaves a searchable index and enables a future u
   assert.ok(!needsDeviceIndex(ready));
   assert.equal(attachDeviceAnalysis(ready,a,false,false),ready);
 });
+test('an upright, weak edge proposal needs another detector and an established subject',async()=>{
+  const center=box(180,90,90,235,.81);
+  const clipped=box(0,115,24,112,.28);
+  const verify=(r:{width:number;flip?:boolean})=>r.width===400&&!r.flip?[box(0,113,24,110,.29)]:[];
+  const both=await inspectWithContext([center,clipped],400,400,verify);
+  assert.equal(both.detections.length,2);
+  assert.equal((await inspectWithContext([clipped],400,400,verify)).detections.length,0);
+  assert.equal((await inspectWithContext([center,clipped],400,400,()=>[])).detections.length,1);
+});
+test('a mirrored pair cannot override an intact margin shared by all views',async()=>{
+  const reference=box(15,100,55,120,.31);
+  const hits=await inspectWithContext([reference],400,400,r=>r.width===400?[box(r.flip?8:9,100,55,120,.5)]:[]);
+  assert.equal(hits.detections.length,1);
+  const a=describeDevicePhoto(pixels,hits.detections,{refined:true,uncertainPeople:false});
+  assert.equal(a.description,'1 person');
+});

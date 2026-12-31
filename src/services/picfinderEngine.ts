@@ -1,4 +1,5 @@
 import {equivalents,subjectTerms} from './photoVocabulary.ts';
+import {memoryLanguage,sceneEvidence} from './memoryLanguage.ts';
 import {peoplePhrases} from './peopleQuery.ts';
 export interface DetectedObject {
   name: string;
@@ -58,6 +59,9 @@ export interface IndexedAsset {
   isUserUpload?: boolean;
   mediaType?: string;
   descriptionText?: string;
+  // A full remembered wording is a separate signal. Do not mix individual
+  // speculative words into the detector's positive or negative evidence.
+  everydayPhrases?: string[];
   describedPeople?: {total: number; partial: number};
   searchNotes?: string;
   analysis?: ImageAnalysis;
@@ -256,7 +260,20 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
 
   const excludedTerms: string[] = [];
   // Match Swedish negation markers: "utan X", "inte X", "ej X", or "-word"
-  working = working.replace(/\b(?:utan|inte|ej|without|not)\s+(?:(?:en|ett|någon|några)\s+)?([\p{L}\p{N}]{2,})/giu, (_m, term) => {
+  working = working
+    // Normalize incomplete framing before extracting exclusions. "Inte
+    // helt med" is a positive clue, "inte en person" is an exclusion.
+    .replace(/(?:^|\s)(?:där |man ser |där man ser )?inte (?:hela (?:personen|människan|kroppen)|en hel person)(?: syns| är med)?(?=\s|[,.!?]|$)/giu,' någon delvis')
+    .replace(/(?:^|\s)(?:är|syns|syntes|kom|kommer) inte (?:helt med|med helt|helt(?: synlig(?:a)?)?)(?=\s|[,.!?]|$)/giu,' delvis')
+    .replace(/(?:^|\s)(?:(?:där|och|men|fast) )?ingen (?:är|var|kom) med(?=\s|[,.!?]|$)/giu,' utan personer')
+    .replace(/(?:^|\s)(?:(?:när|där) )?(?:det )?inte (?:är|var|finns|syns) (?:några|någon|nån) (personer|person|folk|människor|människa)(?: med)?(?=\s|[,.!?]|$)/giu,' utan $1')
+    .replace(/(?:^|\s)utan att (?:(?:några|någon|nån) )?(personer|person|folk|människor|människa) (?:syns|är med|finns med)(?=\s|[,.!?]|$)/giu,' utan $1')
+    .replace(/(?:^|\s)inte alla (?:kom|är|var|syns|fick plats) (?:helt |med )?(?:med|helt)(?=\s|[,.!?]|$)/giu,' någon delvis')
+    .replace(/(?:^|\s)inte (?:kom|är|var|syntes|syns) (?:med helt|helt med|helt)(?=\s|[,.!?]|$)/giu,' delvis')
+    .replace(/\b(?:(?:kom|kommer|fick plats|är|syns|är med)\s+)?inte (?:med helt|helt (?:synlig(?:a)?|med)|hela vägen med)(?=\s|$)/giu,'delvis')
+    .replace(/(?:^|\s)(?:(?:där|och|men|fast)\s+)?(?:ingen|inga|inget|no)\s+([\p{L}]{2,})(?:\s+(?:är med|syns|finns med|alls))?(?=\s|[,.!?]|$)/giu,' utan $1')
+    .replace(/(?:^|\s)(?:men|fast)\s+(?=(?:utan|inte|ej|not|without)\s)/giu,' ');
+  working = working.replace(/\b(?:utan|inte|ej|without|not)\s+(?:(?:en|ett|någon|nån|något|nåt|några|a|an)\s+)?([\p{L}\p{N}]{2,})/giu, (_m, term) => {
     excludedTerms.push(term.toLowerCase());
     return ' ';
   });
@@ -355,7 +372,7 @@ function searchableWords(text:string): string[] {
     return subjectTerms(term);
   });
 }
-function matchQueryFormsAgainstWords(token: string, words: string[]): number {
+export function matchQueryFormsAgainstWords(token: string, words: string[]): number {
   if(!token)return 0;
   if(words.includes(token))return 1;
   if(/^\d+$/.test(token) || token==='person' || token==='cykel')return 0;
@@ -364,6 +381,9 @@ function matchQueryFormsAgainstWords(token: string, words: string[]): number {
     if(words.includes(form))return 0.94;
     if(form.length<3)continue;
     for(const word of words){
+      // These compounds denote a different item, even if the spelling fits.
+      if((form==='bord'&&word==='tangentbord')||
+          (form==='dator'&&/^(datormus|datormöss|datorskärm|datorväska)$/u.test(word)))continue;
       if(word.startsWith(form)){
         const suffix=word.slice(form.length);
         if(/^(en|et|ar|er|or|arna|erna|orna|na|n|a|t|s)$/.test(suffix))return 0.94;
@@ -494,10 +514,10 @@ function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof i
 }
 
 // Keep quoted text intact and evaluate each complete alternative separately.
-function alternatives(query:string){
+export function alternatives(query:string){
   const parts:string[]=[];
   let start=0, quoted=false;
-  for(const m of query.matchAll(/["“”„]|\||(?:^|\s)(?:eller|or)(?=\s|$)/giu)){
+  for(const m of query.matchAll(/["“”„]|[|;]|\r?\n|(?:^|\s)(?:eller|alternativt|elr|or|och\/eller|and\/or|\/)(?=\s|$)/giu)){
     if(/^["“”„]$/.test(m[0])){quoted=!quoted;continue}
     if(quoted)continue;
     parts.push(query.slice(start,m.index).trim());
@@ -509,7 +529,7 @@ function alternatives(query:string){
 function descriptionTokens(text:string){
   // Remove conversational scaffolding only in its phrase context. Preserve
   // subjects, actions, quantities, explicit relations and exact quotations.
-  const spoken=(' '+peoplePhrases(text)+' ')
+  const spoken=(' '+peoplePhrases(memoryLanguage(text))+' ')
     .replace(/^ (?:jag (?:skulle vilja|vill gärna) (?:se|hitta|ha)|(?:jag |vi )?letar efter|(?:kan du |skulle du kunna )?(?:plocka fram|ta fram|leta upp|leta fram|visa mig|hitta åt mig)) /u,' ')
     .replace(/ (?:på|i) (?:(?:en|ett) (?:och samma |enda )?|samma )?(?:bild|foto|fotografi)(?= )/gu,' ')
     .replace(/ (?:finns|syns|är) (?:med )?(?:ihop|tillsammans)(?= )/gu,' ')
@@ -653,14 +673,15 @@ function indexPhoto(a:IndexedAsset) {
     const objects=analysis?.objects || [];
     const objectWords=searchableWords(objects.flatMap(o=>[o.name,...(o.attributes||[]),o.locationInFrame]).join(' '));
     const backdrop=analysis?.backgroundColors;
+    const context=sceneEvidence(searchableWords((analysis?.scene||[]).join(' ')),objectWords,ocr.join(' '));
     const subjects=subjectIndex(objects);
     const relations=[...(analysis?.relations||[]),...(a.searchNotes||'').split('\n')].map(searchableWords);
     const noteLines=(a.searchNotes||'').split('\n').map(l=>extractWords(l).map(canonical).join(' '));
     const notes=searchableWords(a.searchNotes||'');
     const format=a.width && a.height ? a.width===a.height?'kvadratisk':a.width>a.height?'liggande':'stående':'';
-    const tags=searchableWords([a.isFavorite?'favorit':'',format,backdrop?.length?'bakgrund':'',...(backdrop||[]),...(analysis?.tags||[]),...(analysis?.dominantColors||[]),
+    const tags=searchableWords([a.isFavorite?'favorit':'',format,backdrop?.length?'bakgrund':'',...(backdrop||[]),...context,...(analysis?.tags||[]),...(analysis?.dominantColors||[]),
       analysis?.mediaType || a.mediaType,a.albumCategory].join(' '));
-    const body=searchableWords([a.descriptionText,analysis?.description,...(analysis?.scene||[]),
+    const body=searchableWords([a.descriptionText,analysis?.description,analysis?.aesthetics?.lighting,analysis?.aesthetics?.mood,...(analysis?.scene||[]),
       ...(analysis?.relations||[]),...(analysis?.activities||[]),!analysis?a.searchDocument:''].join(' '));
     const date=new Date(a.creationDate);
     const dateWords=Number.isFinite(date.getTime())?[getSeason(date),months[date.getMonth()],String(date.getFullYear())]:[];
@@ -700,10 +721,10 @@ export function computeLexicalDetails(
   return overall;
 }
 
-function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchIntentHints|undefined,mode:'search'|'context') {
+export function lexicalClues(query:string) {
   // Negating "a red car" must still allow a blue car next to a red dog.
   const excludedPairs:{color:string,subject:string}[]=[];
-  const cleaned=query.replace(/["“”„][^"“”„]*["“”„]|\b(?:utan|inte|ej|without|not)\s+(?:(?:en|ett|någon|några|a|an)\s+)?(\p{L}+)\s+(\p{L}+)/giu,
+  const cleaned=query.replace(/["“”„][^"“”„]*["“”„]|\b(?:utan|inte|ej|without|not)\s+(?:(?:en|ett|någon|nån|något|nåt|några|a|an)\s+)?(\p{L}+)\s+(\p{L}+)/giu,
     (match,modifier,noun)=>{
       if(!modifier || !KNOWN_COLOR_TOKENS.has(canonical(modifier.toLowerCase())) || filler.has(noun.toLowerCase()))return match;
       excludedPairs.push({color:canonical(modifier.toLowerCase()),subject:canonical(noun.toLowerCase())});
@@ -713,6 +734,17 @@ function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchI
   const words=descriptionTokens(parsed.positiveQuery);
   const nouns=subjectPositions(words);
   const primary=[...new Set(words.filter(w=>w!=='minst' && w!=='högst' && !(words.includes('person')&&partialWord(w))))];
+  return {excludedPairs,parsed,words,nouns,primary};
+}
+
+// Expose the exact same searchable vocabulary to the local preview worker.
+// Count tokens may be satisfied by measured quantities absent from the text.
+export function previewVocabulary(photo:IndexedAsset){
+  return new Set(getPhotoIndex(photo).all);
+}
+
+function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchIntentHints|undefined,mode:'search'|'context') {
+  const {excludedPairs,parsed,words,nouns,primary}=lexicalClues(query);
   const expansions = [...new Set((intentHints?.expandedTerms || []).flatMap(extractWords)
     .filter(w=>!filler.has(w)).map(canonical).filter(w=>!primary.includes(w)))].slice(0,12);
   const hintedExclusions=(intentHints?.excludedTerms||[]).filter(t=>typeof t==='string')
@@ -735,10 +767,22 @@ function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchI
     const excludedHit=excludedPairs.some(({color,subject})=>
       index.subjects.some(o=>o.colors.includes(color)&&matchQueryFormsAgainstWords(subject,o.names)>=0.9) ||
       index.noteLines.some(l=>(' '+l+' ').includes(' '+color+' '+subject+' '))) ||
-      exclusions.some(t=>matchQueryFormsAgainstWords(t,all)>0) ||
+      exclusions.some(t=>{
+        if(t==='person' && index.noteCounts.has(t))return index.noteCounts.get(t)!>0;
+        if(t==='person' && index.describedPeople)return index.describedPeople.total>0;
+        return matchQueryFormsAgainstWords(t,all)>0;
+      }) ||
       phrases.some(p=>p==='  '||!fields.some(field=>field.includes(p)));
     if(!evidence || excludedHit){
       details[id]={excludedHit:true,score:0,reasons:[]};
+      continue;
+    }
+    if(a.everydayPhrases?.length && primary.length>=2 && !phrases.length &&
+        !exclusions.length && !excludedPairs.length && a.everydayPhrases.some(phrase =>
+          extractWords(phrase).join(' ')===parsed.positiveQuery)){
+      const score=primary.length*3+evidence.bonus;
+      details[id]={score,excludedHit:false,reasons:['Sökfras i bildanalysen']};
+      maxScore=Math.max(maxScore,score);
       continue;
     }
     const reasons=new Set<string>();

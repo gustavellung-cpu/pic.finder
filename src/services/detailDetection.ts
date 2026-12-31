@@ -67,6 +67,10 @@ function confident(a:Evidence,hasPeople:boolean){
     if((s<.46&&rival>.29)||(!a.full&&s<.60&&best<.30))return false;
     return s>=(supported ? .40 : repeated ? .50 : .64);
   }
+  // A wide, low-confidence patch can be a nearby object, or a full-frame
+  // reflection may merely repeat the same uncertain edge fragment.
+  if(a.area<.012&&a.box.width>=a.box.height&&rival>.30&&s<rival+.12)return false;
+  if(a.edge&&a.area>.18&&a.other===0&&s<.57&&!a.peers.some(p=>!p.full))return false;
   if(!a.full&&((rival>=.33&&best<.38)||(!a.peers.length&&s<.67)))return false;
   // Vague, tiny fragments need independent support before they can turn a single portrait into a group.
   if(a.area<.01&&other<.24&&s<.50&&a.box.width>=a.box.height*.60&&a.peers.length<2&&!a.edge)return false;
@@ -110,17 +114,39 @@ export async function inspectWithContext(raw:Detection[],w:number,h:number,
     accepted.push(a);
     if(a.label==='person')hasPeople=true;
   }
+  // Crops can recover a person cut off at the *actual* frame or a small
+  // upright person behind a group. Require separate, consistent evidence.
+  if(hasPeople){
+    for(const a of evidence){
+      if(a.label!=='person'||a.rival>0||a.score<.27||a.best<.23||a.area<=.004)continue;
+      if(a.box.height<1.6*a.box.width||accepted.some(b=>duplicate(a,b)||b.label==='person'&&overlap(a.box,b.box).inside>.40))continue;
+      const seen=new Set([a,...a.peers].map(p=>p.view)).size;
+      const supported=a.other>=.24||seen>=3;
+      if(a.edge ? supported : a.score>=.30&&seen>=3&&a.best>=.26)accepted.push(a);
+    }
+  }
   // Do not change a person's edge label because of a single mirrored view.
   // Prefer a strong overlapping reference box, then a full-frame majority.
   for(const a of accepted){
     if(a.label!=='person')continue;
     const peers=[a,...a.peers].filter(p=>p.full&&p.score>=.30).sort((a,b)=>b.score-a.score);
     const original=peers.find(p=>p.view===0);
-    if(original?.edge&&original.score>=.54&&overlap(original.box,a.box).iou>=.55)a.box=original.box;
+    const safelyInside=(p:Evidence)=>Math.min(p.box.originX/w,1-(p.box.originX+p.box.width)/w,
+      p.box.originY/h,1-(p.box.originY+p.box.height)/h)>.015;
+    // Flipped views share a detector. If the other detector puts the
+    // person inside and all boxes leave a margin, avoid inventing a crop.
+    const originalFrame=[a,...a.peers].find(p=>p.view===0&&p.score>=.26);
+    if(originalFrame&&!originalFrame.edge&&a.edge&&peers.length>=2&&peers.every(safelyInside))a.box=originalFrame.box;
+    else if(original?.edge&&original.score>=.54&&overlap(original.box,a.box).iou>=.55)a.box=original.box;
     else if(peers.length>=3&&peers.slice(1).every(p=>p.edge!==peers[0].edge))a.box=peers[1].box;
   }
   // Require a reliable group member before counting very small unconfirmed
   // people in the background. Never infer a precise count from discarded hits.
+  // Recheck identity after full-frame votes changed the boxes.
+  for(let i=accepted.length-1;i>=0;i--){
+    const a=accepted[i];
+    if(a.label==='person'&&accepted.slice(0,i).some(b=>b.label==='person'&&overlap(a.box,b.box).iou>.42))accepted.splice(i,1);
+  }
   const group=accepted.filter(p=>p.label==='person');
   if(group.length>=3&&!group.some(p=>p.score>=.56)){
     for(let i=accepted.length-1;i>=0;i--){

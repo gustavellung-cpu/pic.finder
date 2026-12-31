@@ -1,0 +1,80 @@
+.pf-detail-editor.pf-meta{
+  --sheet:linear-gradient(145deg,#172748,#111935 48%,#0c1229);--ink:#f6f7ff;--dim:#b9c3e3;
+  --field:#c0ccff0e;--line:#c4caff30;--muted:#a5b0d1;--accent:#bbacff;--red:#ff87a2;
+  color:var(--ink);color-scheme:dark;font:500 15px/1.45 system-ui,sans-serif;
+  position:fixed;inset:0;width:100%;height:100dvh;max-height:100dvh;max-width:none;
+  margin:0;padding:0;border:0;background:transparent;overflow:hidden;
+  animation:none;transform-origin:center bottom;backdrop-filter:none;
+}
+.pf-detail-editor.pf-meta[data-theme=light]{
+  --sheet:linear-gradient(145deg,#f3f5ff,#fff 60%);--ink:#151937;--dim:#49517a;--field:#788ee610;--muted:#535e80;
+  --line:#6e78bc44;--accent:#5335c2;--red:#ab1645;color-scheme:light;
+}
+.pf-detail-editor::backdrop{background:#020617af;backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px)}
+.pf-detail-editor.pf-meta[open]{display:flex;align-items:end;justify-content:center}
+.pf-detail-editor.pf-meta>div{
+  padding:12px max(19px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(19px,env(safe-area-inset-left));
+  width:min(100%,520px);overflow-y:auto;overscroll-behavior:contain;
+  max-height:calc(100dvh - max(14px,env(safe-area-inset-top)));margin:0 auto;
+  scroll-padding:12px 0 36px;background:var(--sheet);border-radius:30px 30px 0 0;
+}
+.pf-detail-editor.pf-meta>div:before{
+  content:"";display:block;width:40px;height:4px;background:var(--line);border-radius:9px;margin:0 auto 8px;
+}
+.pf-detail-editor :is(header,footer,.pf-overview,label span,button){
+  display:flex;align-items:center;gap:9px;
+}
+.pf-detail-editor header{justify-content:space-between;margin-bottom:12px}
+.pf-detail-editor h2{font-weight:710;font-size:23px;letter-spacing:-.04em}
+.pf-detail-editor .pf-overview{
+  padding:10px;background:var(--field);border:1px solid var(--line);border-radius:21px;gap:14px;
+}
+.pf-detail-editor .pf-overview img{
+  width:78px;height:78px;flex-shrink:0;object-fit:cover;border-radius:13px;
+}
+.pf-detail-editor .pf-overview>div{min-width:0;overflow-wrap:anywhere}
+.pf-detail-editor .pf-overview strong{
+  display:block;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.pf-detail-editor .pf-overview p{
+  margin-top:3px;color:var(--dim);font-size:13px;line-height:1.42;
+  overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+}
+.pf-detail-editor form,.pf-detail-editor label{display:grid;min-width:0;gap:7px;grid-template-columns:100%}
+.pf-detail-editor form{margin-top:20px;gap:16px}
+.pf-detail-editor label>span{font-size:14px;letter-spacing:-.005em;font-weight:625}
+.pf-detail-editor label>span svg{width:17px;height:17px;color:var(--accent)}
+.pf-detail-editor small{color:var(--dim);font-size:13px;line-height:1.4;font-weight:440}
+.pf-detail-editor.pf-meta :is(input,textarea){
+  min-width:0;width:100%;padding:12px 14px;background:var(--field);color:var(--ink);border:1px solid var(--line);
+  font-size:16px;font-weight:420;line-height:1.42;border-radius:15px;resize:vertical;caret-color:var(--accent);
+}
+.pf-detail-editor :is(input,textarea)::placeholder{color:var(--muted)}
+.pf-detail-editor.pf-meta button{
+  min-width:46px;min-height:46px;border-radius:16px;background:var(--field);color:inherit;
+  border:1px solid var(--line);touch-action:manipulation;justify-content:center;cursor:pointer;
+}
+.pf-detail-editor.pf-meta header button{border-radius:50%}
+.pf-detail-editor.pf-meta footer button:first-child{
+  min-height:50px;background:linear-gradient(110deg,#5564e5,#6d28d9);font-weight:655;color:white;letter-spacing:-.01em
+}
+.pf-detail-editor.pf-meta :is([aria-label="Ta bort"],[aria-pressed=true],[role=alert]){color:var(--red)}
+.pf-detail-editor button:disabled{opacity:.6;cursor:progress}
+.pf-detail-editor :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pf-detail-editor[data-leaving]{pointer-events:none}
+@media(min-width:740px) and (min-height:760px){
+  .pf-detail-editor.pf-meta[open]{align-items:center}
+  .pf-detail-editor.pf-meta>div{border-radius:30px;max-height:94dvh;padding:14px 26px 26px}
+}
+@media(max-height:700px){
+  .pf-detail-editor .pf-overview img{width:52px;height:52px}
+  .pf-detail-editor form{margin-top:13px;gap:10px}
+  .pf-detail-editor.pf-meta :is(input,textarea){padding:9px 13px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .pf-detail-editor.pf-meta[open]>div{animation:pf-sheet .32s cubic-bezier(.15,.83,.29,1.04) both}
+  .pf-detail-editor button{transition:transform .16s}
+}
+@media(prefers-reduced-motion:reduce){
+  .pf-detail-editor.pf-meta button:active{transform:none}
+}

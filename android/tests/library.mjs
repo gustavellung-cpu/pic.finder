@@ -20,6 +20,7 @@ const page = await ctx.newPage();
 page.setDefaultTimeout(15000);
 const errors = [], sent = [], submitted = new Set();
 const documents = new Map();
+let simulatedOutage = true;
 let busy = 0, peak = 0, release = false;
 page.on('pageerror', e => errors.push(e.message));
 const button = name => page.getByRole('button',{name,exact:true});
@@ -68,16 +69,16 @@ await ctx.route('**/*',async route=>{
   const action=url.slice(api.length), body=req.postDataJSON();
   sent.push(action);
   const reply=(json,status=200)=>route.fulfill({json,headers,status}).catch(()=>{});
-  if (action==='session') return reply({v:2,mode:body.mode,model:'gpt-6.3-astra'});
+  if (action==='session') return reply({v:3,rank_effort:'xhigh',mode:body.mode,model:'gpt-6.3-astra'});
   if (action==='describe') {
     if (submitted.has(body.image_id)) errors.push('Duplicate submission');
     submitted.add(body.image_id);
     const i=submitted.size;
-    const doc={image_id:body.image_id, deep_scene_description_sv:'Två personer i en ishall.',
-      deep_scene_description_en:'Two people in an ice rink.', foreground_and_background_details:'Blå keps i bakgrunden',
-      people_and_appearance:'En person i förgrunden och en delvis synlig person med blå keps i bakgrunden.',
-      all_visible_text_ocr:'TORGET 94',place_weather_and_time:'Ishall',colors_and_visual_style:'Kallt ljus',
-      exhaustive_search_terms:Array.from({length:35},(_,j)=>'term '+j)};
+    const doc={image_id:body.image_id, literal_description_sv:'Två personer i en ishall.',
+      literal_description_en:'Two people in an ice rink.', objects_colors_and_micro_details:'Blå keps i bakgrunden',
+      people_appearance_and_actions:'En person i förgrunden och en delvis synlig person med blå keps i bakgrunden.',
+      visible_text_ocr:'TORGET 94',situation_and_story:'Ishall',mood_atmosphere_and_vibe:'Kallt ljus',
+      everyday_user_phrasings_sv:Array.from({length:10},(_,i)=>'Sökfras '+i), conceptual_associations_and_synonyms:Array.from({length:45},(_,j)=>'term '+j)};
     documents.set(i,doc);
     peak=Math.max(peak,++busy);
     await delay(50);busy--;
@@ -86,9 +87,12 @@ await ctx.route('**/*',async route=>{
   }
   if(action==='result') {
     assert.equal(body.ticket,'saved-ticket');
+    if(release && simulatedOutage){simulatedOutage=false;return reply({code:'WAIT'},503)}
     return release?reply(documents.get(2)):reply({ticket:'saved-ticket'},202);
   }
-  if(action==='match') {
+  if(action==='match')return reply({intent:{summary_sv:body.query,concepts:[],excluded_terms:[],text_search:false},
+    grant:'a'.repeat(36)+'@'+'b'.repeat(43)});
+  if(action==='rank') {
     if(body.descriptions.length!==1 || JSON.stringify(body).includes('base64')) errors.push('Incorrect index during processing');
     return reply([{image_id:body.descriptions[0].image_id,relevance_score:98,match_reason_sv:'En blå keps syns bakom den främre personen.'}]);
   }
@@ -165,10 +169,11 @@ try {
   assert.equal(partial.queued,2);
   assert.equal(partial.blobs,4);
   assert.equal(sent.length,0);
+  await button('Tillåt alla bilder').waitFor();
   await button('Bara valda bilder · Ändra åtkomst').click();
   await shot('partial');
   await page.evaluate(()=>localStorage.setItem('access','full'));
-  await button('Tillåt alla bilder').click();
+  await page.getByRole('dialog',{name:'Bildbibliotek'}).getByRole('button',{name:'Tillåt alla bilder',exact:true}).click();
   await button('Pausa synk').waitFor();
   await delay(190);
   await button('Pausa synk').click();
@@ -186,6 +191,8 @@ try {
   assert.ok(complete.small);
   assert.equal(complete.blobs,2*(available-1));
   assert.deepEqual(sent,['session']);
+  await page.getByText('Hela biblioteket · '+available+' foton',{exact:true}).waitFor();
+  assert.equal(await button('Tillåt alla bilder').count(),0);
   assert.ok(!complete.leaked);
   console.log('Permission, deduplication, pause and restart passed.',complete);
   await button('Synka').click();
@@ -215,7 +222,8 @@ try {
     assert.ok(!finished.leaked);
     assert.equal(submitted.size,7);
     assert.ok(peak<=2);
-    assert.ok(sent.includes('result'));
+    assert.ok(!simulatedOutage && sent.filter(x=>x==='result').length>=2);
+    assert.equal(sent.filter(x=>x==='rank').length,1);
     assert.equal(finished.reads,8);
     await button('Inställningar').click();
     await button('Exportera kopia').click();

@@ -47,7 +47,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'index.html');
   await page.waitForFunction(()=>document.querySelector('input[type=file]:enabled'));
-  if(apple)await page.getByRole('button',{name:'Ge tillgång till alla bilder',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Tillåt alla bilder',exact:true}).waitFor();
   await page.locator('input[type=file]').first().setInputFiles(files.map(f=>resolve(photos,f)));
   async function checkIndex(){
     await page.waitForFunction(n=>document.querySelectorAll('.pf-photo').length===Math.min(n,80)&&

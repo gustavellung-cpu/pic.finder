@@ -1,8 +1,9 @@
 import type {Request, Response} from 'express';
-import {createHmac, timingSafeEqual} from 'node:crypto';
+import {createHmac, randomUUID, timingSafeEqual} from 'node:crypto';
+import {broadPrompt, broadRankingRules, broadSchema, intentPrompt, intentSchema} from './photoPerspective.server.ts';
 import {indexEffort, searchEffort, VISION_MODEL, type OpenAIClient, type Schema} from '../../openai.ts';
 import {
-  exactKeys, deepLimits, isDeepDescription, isPhotoDescription, MAX_KEYWORD, MAX_REASON, MIN_RELEVANCE,
+  exactKeys, deepLimits, isBroadDescription, isSearchIntent, MAX_QUERY, PHOTO_VERSION, isDeepDescription, isPhotoDescription, MAX_KEYWORD, MAX_REASON, MIN_RELEVANCE,
   readPhotoMatches, textLimits, validImageId, validSearchBody, type PhotoDescription,
 } from './photoDescriptions.ts';
 
@@ -102,7 +103,7 @@ function deepSchema(id: string): Schema {
 
 // Tickets contain only the response reference, random photo IDs and an expiry.
 // The response endpoint always requires the normal access code as well.
-type Receipt = {kind: 'describe' | 'match'; ids: string[]; response: string; until: number};
+type Receipt = {kind: 'describe' | 'match' | 'broad' | 'intent'; fingerprint?: string; nonce?: string; ids: string[]; response: string; until: number};
 function signature(payload: string, key: string) {
   return createHmac('sha256', key).update('PicFinder/photos/result/v2:').update(payload).digest('base64url');
 }
@@ -112,13 +113,14 @@ function sign(receipt: Receipt, key: string) {
 }
 function verify(ticket: string, key: string): Receipt | undefined {
   const [data, mac] = ticket.split('.');
+  if(!data || !mac) return;
   const expected = signature(data, key);
   if (mac.length !== expected.length || !timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return;
   const receipt: Receipt = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
   if (receipt.until > Date.now()) return receipt;
 }
 
-export const photoRoutes = ['/photos/session', '/photos/describe', '/photos/match', '/photos/result'];
+export const photoRoutes = ['/photos/session', '/photos/describe', '/photos/match', '/photos/rank', '/photos/result'];
 export function validPhotoInput(path: string, body: unknown) {
   if (path === '/photos/result') {
     return exactKeys(body, ['ticket']) && typeof body.ticket === 'string' && body.ticket.length < 24000
@@ -126,7 +128,18 @@ export function validPhotoInput(path: string, body: unknown) {
   }
   if (typeof body === 'object' && body && 'v' in body) {
     const {v, mode, ...input} = body as Record<string, unknown>;
-    if (v !== 2 || (mode !== 'persistent' && mode !== 'xhigh')) return false;
+    if (mode !== 'persistent' && mode !== 'xhigh') return false;
+    if(v===PHOTO_VERSION){
+      if(path==='/photos/match'){
+        return exactKeys(input,['query'])&&typeof input.query==='string'&&!!input.query.trim()&&input.query.length<=MAX_QUERY;
+      }
+      if(path==='/photos/rank'){
+        if(!exactKeys(input,['query','intent','descriptions','grant']))return false;
+        const {intent,grant,...search}=input;
+        return isSearchIntent(intent) && typeof grant==='string' && /^[a-f0-9-]{36}@[a-zA-Z0-9_-]{43}$/.test(grant)
+          && validSearchBody(search,PHOTO_VERSION);
+      }
+    }else if(v!==2)return false;
     body = input;
   }
   if (path === '/photos/session') return exactKeys(body, []);
@@ -136,12 +149,24 @@ export function validPhotoInput(path: string, body: unknown) {
 }
 
 export function photoEndpoint(ai: OpenAIClient | null, secret: string) {
+  // A v3 /match reserves a single search with the existing server guard.
+  // Its signed response unlocks just one /rank, bound to this intent and query.
+  // Keep no photos, search text or OCR in this short-lived permission table.
+  const grants=new Map<string,{until:number,claimed:boolean}>();
+  function expire(){
+    const now=Date.now();
+    for(const [id,g] of grants)if(g.until<=now)grants.delete(id);
+  }
+  const fingerprint=(query:string,mode:string)=>signature(JSON.stringify([mode,query]),secret);
+  const proof=(id:string,digest:string,intent:unknown)=>id+'@'+signature(JSON.stringify([id,digest,intent]),secret);
   return async (req: Request, res: Response) => {
     if (!ai) return res.status(503).json({code: 'AI_UNAVAILABLE'});
     try {
-      if (req.path === '/v1/photos/result' || req.body.v === 2) {
-        const {mode, image_id, jpeg, query, descriptions} = req.body;
-        if (req.path === '/v1/photos/session') return res.json({v: 2, model: VISION_MODEL, mode});
+      if (req.path === '/v1/photos/result' || req.body.v === 2 || req.body.v === PHOTO_VERSION) {
+        const {mode, image_id, jpeg, query, descriptions, intent, grant} = req.body;
+        const broad = req.body.v === PHOTO_VERSION;
+        if (req.path === '/v1/photos/session') return res.json({v:req.body.v, model: VISION_MODEL, mode,
+          ...(broad?{rank_effort:searchEffort}: {})});
         let receipt: Receipt;
         let output: Awaited<ReturnType<OpenAIClient['begin']>>;
         if (req.path === '/v1/photos/result') {
@@ -155,23 +180,54 @@ export function photoEndpoint(ai: OpenAIClient | null, secret: string) {
           }
         } else {
           const describe = req.path === '/v1/photos/describe';
-          const ids: string[] = describe ? [image_id] : descriptions.map((d: PhotoDescription) => d.image_id);
-          const reasoning = mode === 'persistent' ? {persistent: true} : {effort: 'xhigh'};
+          const expand = broad && req.path === '/v1/photos/match';
+          const rank = broad && req.path === '/v1/photos/rank';
+          if(rank){
+            expire();
+            const id=grant.split('@')[0];
+            const entry=grants.get(id);
+            if(!entry||entry.claimed||grant!==proof(id,fingerprint(query,mode),intent))
+              return res.status(410).json({code:'INTENT_EXPIRED'});
+            entry.claimed=true;
+          }
+          const ids: string[] = describe ? [image_id] : expand ? [] : descriptions.map((d: PhotoDescription) => d.image_id);
+          // The API does not allow persistent and fixed effort in one request.
+          const reasoning = mode === 'persistent' && !rank ? {persistent: true} : {effort: searchEffort};
           output = await ai.begin({
             model: VISION_MODEL,
             contents: describe ? [{role: 'user', parts: [
               {text: JSON.stringify({image_id})}, {inlineData: {data: jpeg, mimeType: 'image/jpeg'}},
-            ]}] : JSON.stringify({query, descriptions}),
+            ]}] : JSON.stringify(expand ? {query} : rank ? {query,intent,descriptions} : {query,descriptions}),
             config: {...reasoning, detailedPhoto: describe ? 'original' : false,
-              systemInstruction: describe ? depthPrompt : depthMatch, outputTokens: describe ? 32000 : 20000,
-              responseSchema: describe ? deepSchema(image_id) : matchSchema(ids)},
+              systemInstruction: describe ? (broad ? broadPrompt : depthPrompt) : expand ? intentPrompt :
+                rank ? matchPrompt+broadRankingRules : depthMatch,
+              outputTokens: describe ? 32000 : expand ? 8000 : 20000,
+              responseSchema: describe ? (broad ? broadSchema(image_id) : deepSchema(image_id)) :
+                expand ? intentSchema : matchSchema(ids)},
           });
-          receipt = {kind: describe ? 'describe' : 'match', ids, until: Date.now() + 25 * 3600000,
+          receipt = {kind: describe ? (broad ? 'broad' : 'describe') : expand ? 'intent' : 'match',
+            ...(expand ? {fingerprint:fingerprint(query,mode),nonce:randomUUID()} : {}),
+            ids, until: Date.now() + 25 * 3600000,
             response: 'pending' in output ? output.pending : ''};
         }
         if ('pending' in output) return res.status(202).json({ticket: sign(receipt, secret)});
         try {
           const result: unknown = JSON.parse(output.text);
+          if (receipt.kind === 'intent'){
+            if(!isSearchIntent(result)||!receipt.nonce||!receipt.fingerprint)throw Error('Invalid intent');
+            expire();
+            const id=receipt.nonce;
+            if(grants.get(id)?.claimed)return res.status(410).json({code:'INTENT_EXPIRED'});
+            if(!grants.has(id)){
+              if(grants.size>=20000)return res.status(503).json({code:'AI_UNAVAILABLE'});
+              grants.set(id,{until:receipt.until,claimed:false});
+            }
+            return res.json({intent:result,grant:proof(id,receipt.fingerprint,result)});
+          }
+          if (receipt.kind === 'broad'){
+            if(!isBroadDescription(result,receipt.ids[0]))throw Error('Invalid perspective fields');
+            return res.json(result);
+          }
           if (receipt.kind === 'describe') {
             if (!isDeepDescription(result, receipt.ids[0])) throw new Error('Invalid description');
             return res.json(result);

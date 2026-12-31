@@ -1,3 +1,4 @@
+import {isPhotoDescription} from './photoDescriptions';
 import type {IndexedAsset} from './picfinderEngine';
 import type {AstraMode} from './photoDescriptions';
 import {openLibraryDb, readFileAsDataUrl} from './libraryStorage';
@@ -5,7 +6,10 @@ import {openLibraryDb, readFileAsDataUrl} from './libraryStorage';
 export type MediaRow = {id: string; key: string; stamp: string; name: string; date: number};
 export type SyncCursor = {before: string; total: number; scanned: number; imported: number; failed: number;
   phase: 'running' | 'paused' | 'complete'; access: 'full' | 'partial'};
-export type Job = {id: string; state: 'pending' | 'sending' | 'waiting' | 'held'; mode?: AstraMode; ticket?: string};
+export type Job = {
+  id:string; state:'pending'|'sending'|'waiting'|'held'; mode?:AstraMode; ticket?:string;
+  version?:number; refresh?:boolean; lease?:string; leaseUntil?:number; attempts?:number;
+};
 const QUEUE = 'photo_queue';
 const STATE = 'photo_state';
 const BYTES = 'photo_bytes';
@@ -132,15 +136,20 @@ export function setPaused(paused: boolean) {
 
 // Compare-and-set before sending. Even a second view cannot submit an already
 // claimed item or recreate a job after the user permanently deleted the photo.
-export function changeJob(job: Job, from: Job['state'][]) {
+export function changeJob(job:Job,from:Job['state'][],expectedLease?:string) {
   return transaction([ASSETS, DOCS, QUEUE], 'readwrite', tx => {
     const queue = tx.objectStore(QUEUE);
     const exists = tx.objectStore(ASSETS).getKey(job.id);
-    const cached = tx.objectStore(DOCS).getKey(job.id);
+    const cached = tx.objectStore(DOCS).get(job.id);
     const prev = queue.get(job.id);
     let changed = false;
     prev.onsuccess = () => {
-      if (!exists.result || cached.result || !from.includes(prev.result?.state ?? 'pending')) return;
+      const prior:Job|undefined=prev.result;
+      if(!exists.result||!from.includes(prior?.state??'pending')||prior?.lease!==expectedLease)return;
+      if(cached.result&&!job.refresh&&isPhotoDescription(cached.result,job.id))return;
+      // Never take over an upload that may still return a paid receipt.
+      // Polling a known receipt can safely resume after a reload.
+      if(prior?.state==='sending'&&job.lease!==prior.lease&&(prior.leaseUntil??0)>Date.now())return;
       queue.put(job, job.id);
       changed = true;
     };
