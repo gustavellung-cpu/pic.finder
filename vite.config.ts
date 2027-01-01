@@ -1,12 +1,27 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+
+// PicFinder loads and verifies its own model buffers. The SDK only needs
+// local blob URLs. Bind fetch inside that module alone, including its
+// dedicated worker bundle, without changing application or service traffic.
+function onDeviceVision():Plugin {
+  return {
+    name:'picfinder-local-vision',
+    enforce:'pre',
+    transform(code,id){
+      if(!id.replaceAll('\\','/').endsWith('/@mediapipe/tasks-vision/vision_bundle.mjs'))return;
+      return {code:'import {visionFetch as fetch} from "/src/services/visionTransport.ts";\n'+code,map:null};
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
-    worker: {format: 'es' as const},
-    plugins: [react(), tailwindcss()],
+    worker: {format: 'es' as const, plugins: () => [onDeviceVision()]},
+    optimizeDeps: {exclude:['@mediapipe/tasks-vision']},
+    plugins: [onDeviceVision(), react(), tailwindcss()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

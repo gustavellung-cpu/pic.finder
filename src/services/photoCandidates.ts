@@ -1,5 +1,6 @@
 import {expandSwedishQueryToken, extractWords, parseSearchQuery} from './picfinderEngine';
 import {equivalents, subjectTerms} from './photoVocabulary';
+import {peoplePhrases} from './peopleQuery';
 import {MAX_CANDIDATES, MAX_INDEX_BYTES, summary, type PhotoDescription} from './photoDescriptions';
 
 // Contextual associations only influence the shortlist. They are never
@@ -23,6 +24,26 @@ for (const group of [
   'stämning atmosfär mood atmosphere',
   'fridfull stillsam lugn rofylld peaceful calm tranquil serene',
   'vänner vännerna kompisar kompisarna sällskap friends group',
+  'mysig mysigt mysiga ombonad cozy cosy gezellig gemytlig',
+  'utomhus ute utomhusbild utomhusfoto outside outdoors outdoor',
+  'soligt sol solen solsken solig solljus sunny sunshine sunlight',
+  'mörk mörka mörkt skumt mörker dark dim nattbild',
+  'vatten vattnet water waterfront',
+  'mat måltid käk middagsmat food meal lunch middag dinner',
+  'fika fikade kaffe coffee fikastund café cafe',
+  'närbild närbilder detaljbild closeup makro macro',
+  'spegelselfie spegelbild mirrorselfie',
+  'självporträtt selfie selfies selfiefoto',
+  'katter katt kattunge cat cats kitten',
+  'snö snön snöig snöigt snowy snow',
+  'träning tränar tränade träningspass gym workout practice',
+  'match matchen tävling game tournament',
+  'vintermatch pucken hockeypuck',
+  'is isen ice',
+  'vintermatch icehall',
+  'sjövatten sjökant sjökanten lakefront',
+  'resa resan semester semestern vacation trip',
+  'myser hängde hänger häng umgås umgicks umgänge',
   'blå blue', 'vit white', 'svart black', 'gul yellow', 'grön green', 'röd red',
   'två two 2', 'tre three 3', 'fyra four 4', 'fem five 5', 'sex six 6', 'sju seven 7',
   'åtta eight 8', 'nio nine 9', 'tio ten 10',
@@ -32,7 +53,7 @@ for (const group of [
 }
 const filler = new Set(('hitta visa visas alla min mitt mina bild bilden bilder bilderna foto fotot där vi jag det är vid med på från och om som en ett i till den av eller ' +
   'syns synlig synliga bara find show the a an picture photo where of at on by in and or with visible only').split(' '));
-function concepts(word: string) {
+export function concepts(word: string) {
   const forms = new Set<string>();
   for (const token of expandSwedishQueryToken(word)) {
     const canonical = equivalents.get(token) ?? token;
@@ -46,7 +67,10 @@ function concepts(word: string) {
 export function descriptionBody(document: PhotoDescription) {
   const doc = summary(document);
   return [doc.full_description_sv, doc.full_description_en, doc.people_and_subjects,
-    doc.objects_and_details, doc.setting_and_time, doc.category_and_mood, ...doc.search_keywords].join(' ');
+    doc.objects_and_details, doc.setting_and_time, doc.category_and_mood,
+    // V3 phrases and conceptual neighbours can suggest retrieval candidates.
+    // They alone cannot prove a fact in the offline result list.
+    ...('everyday_user_phrasings_sv' in document ? [] : doc.search_keywords)].join(' ');
 }
 function ranker(query: string) {
   const {positiveQuery, excludedTerms, exactPhrases, ocrFocused} = parseSearchQuery(query);
@@ -58,7 +82,7 @@ function ranker(query: string) {
     if (cache.size < 12000) cache.set(word, result);
     return result;
   };
-  const terms = [...new Set(extractWords(positiveQuery).filter(w => !filler.has(w)))].map(formsOf);
+  const terms = [...new Set(extractWords(peoplePhrases(positiveQuery)).filter(w => !filler.has(w)))].map(formsOf);
   const negatives = excludedTerms.map(formsOf);
   const quoted = exactPhrases.map(p => ' ' + extractWords(p).join(' ') + ' ');
   const positions = new Map<string, number[]>();
@@ -67,7 +91,7 @@ function ranker(query: string) {
   return (doc: PhotoDescription) => {
     const d = summary(doc);
     const fields = [d.full_description_sv, d.full_description_en, d.people_and_subjects,
-      d.objects_and_details, d.setting_and_time, d.category_and_mood, ...d.search_keywords, d.visible_text_ocr];
+      d.objects_and_details, d.setting_and_time, d.category_and_mood, ...("everyday_user_phrasings_sv" in doc ? doc.everyday_user_phrasings_sv : []), ...d.search_keywords, d.visible_text_ocr];
     const text = fields.join(' ').toLowerCase().normalize('NFC');
     const words = new Set<string>(), forms = new Set<string>(), ocr = new Set<string>();
     const pairs = new Set<number>();

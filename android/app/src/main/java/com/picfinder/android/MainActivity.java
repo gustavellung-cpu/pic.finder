@@ -69,7 +69,8 @@ public final class MainActivity extends ComponentActivity {
                 if (!request.isForMainFrame()
                     && ("POST".equals(request.getMethod()) || "OPTIONS".equals(request.getMethod()))
                     && ((PHOTOS + "session").equals(u.toString()) || (PHOTOS + "describe").equals(u.toString())
-                        || (PHOTOS + "result").equals(u.toString()) || (PHOTOS + "match").equals(u.toString()))) return null;
+                        || (PHOTOS + "result").equals(u.toString()) || (PHOTOS + "match").equals(u.toString())
+                        || (PHOTOS + "rank").equals(u.toString()))) return null;
                 if ("https".equals(u.getScheme()) && "GET".equals(request.getMethod())
                    && ("cdn.jsdelivr.net".equals(u.getHost()) || "storage.googleapis.com".equals(u.getHost())))
                     return null;

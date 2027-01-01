@@ -1,10 +1,8 @@
 import {useEffect,useRef} from 'react';
 import {Share,SquarePlus,X} from 'lucide-react';
-import './iphone.css';
 
-const apple=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+export const apple=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-export const glass=apple||!/Android/i.test(navigator.userAgent);
 export const offerInstall=apple && location.protocol==='https:' &&
   !(navigator as Navigator & {standalone?:boolean}).standalone &&
   !matchMedia('(display-mode:standalone)').matches;

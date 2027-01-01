@@ -2,8 +2,9 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import type {IndexedAsset, SearchOutcome} from './picfinderEngine';
 import {needsPhotoDescription, readPhotoDescriptions, savePhotoDescription} from './libraryStorage';
 import {descriptionBody} from './photoCandidates';
-import {connectPhotos, PhotoError, requestDescription, requestMatches} from './photoCloud';
-import {describedPeople, summary, type AstraMode, type PhotoDescription} from './photoDescriptions';
+import {LibrarySelector} from './photoSelection';
+import {connectPhotos, PhotoError, requestDescription, requestMatches, type MatchPhase} from './photoCloud';
+import {describedPeople, isBroadDescription, PHOTO_VERSION, summary, type AstraMode, type PhotoDescription} from './photoDescriptions';
 import {changeJob, jobs, queuePaused, setPaused, type Job} from './photoStore';
 
 type Progress = {current: number; total: number};
@@ -11,15 +12,26 @@ type Scope = {sent: number; indexed: number; total: number};
 const message = (e: unknown) => e instanceof PhotoError ? e.message :
   'Kunde inte läsa eller spara bildanalysen. Kontrollera filen och ledigt utrymme.';
 
+function recoveryCounts(queue: Iterable<Job | undefined>) {
+  let review = 0, waiting = 0;
+  for (const job of queue) {
+    if (job?.state === 'sending' || job?.state === 'held') review++;
+    if (job?.state === 'waiting' && job.ticket) waiting++;
+  }
+  return {review, waiting};
+}
+
 export function useAndroidPhotos(items: IndexedAsset[]) {
   const [index, setIndex] = useState(new Map<string, PhotoDescription>());
+  const [selector]=useState(()=>new LibrarySelector());
+  const [phase,setPhase]=useState<MatchPhase>('intent');
+  const [recovery, setRecovery] = useState(new Map<string, Job>());
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [active, setActive] = useState(false);
   const [mode, setMode] = useState<AstraMode>('persistent');
   const [paused, pauseUI] = useState(false);
-  const [review, setReview] = useState(0);
-  const [waiting, setWaiting] = useState(0);
+  const {review, waiting} = useMemo(() => recoveryCounts(recovery.values()), [recovery]);
   const pause = useRef(false);
   const decorated = useRef(new WeakMap<IndexedAsset, {doc: PhotoDescription; photo: IndexedAsset}>());
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -37,11 +49,13 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
       pause.current = !!savedPause;
       pauseUI(!!savedPause);
       showRecovery(queue);
+      selector.warm(docs.size);
       setIndex(docs);
       setReady(true);
     }).catch(() => { if (open) setError('Kunde inte läsa sparade beskrivningar. Öppna appen igen.'); });
     return () => {
       open = false;
+      selector.dispose();
       code.current = '';
       analysis.current?.abort();
       search.current?.abort();
@@ -49,6 +63,10 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
   }, []);
 
   const missing = useMemo(() => items.filter(a => !index.has(a.localIdentifier)), [index, items]);
+  const upgrades=useMemo(()=>items.filter(a=>{
+    const d=index.get(a.localIdentifier);
+    return !!d&&(!isBroadDescription(d)||recovery.get(a.localIdentifier)?.refresh);
+  }),[index,items,recovery]);
   // Keep the text searchable offline without writing derived fields over the
   // user's own annotations or the local detector's results.
   const photos = useMemo(() => items.map(asset => {
@@ -57,6 +75,7 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
     const cached = decorated.current.get(asset);
     if (cached?.doc === doc) return cached.photo;
     const photo = {...asset, describedPeople: describedPeople(doc), descriptionText: [asset.descriptionText, descriptionBody(doc)].join(' '),
+      everydayPhrases: 'everyday_user_phrasings_sv' in doc ? doc.everyday_user_phrasings_sv : undefined,
       ocrText: [asset.ocrText, summary(doc).visible_text_ocr].join(' ')};
     decorated.current.set(asset, {doc, photo});
     return photo;
@@ -70,8 +89,10 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
     setScope(null);
   }
   function showRecovery(queue: Job[]) {
-    setReview(queue.filter(j => j.state === 'sending' || j.state === 'held').length);
-    setWaiting(queue.filter(j => j.state === 'waiting').length);
+    setRecovery(new Map(queue.filter(j => j.refresh || j.state !== 'pending').map(j => [j.id, j])));
+  }
+  function pendingFor(assets: IndexedAsset[]) {
+    return recoveryCounts(assets.map(a => recovery.get(a.localIdentifier)));
   }
   function stopAnalysis() {
     // Let already accepted requests finish. Cancelling an HTTP request would
@@ -103,9 +124,10 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
     setError('');
   }
 
-  async function analyze(assets: IndexedAsset[], allowRecovery = false) {
+  async function analyze(assets:IndexedAsset[],allowRecovery=false,refresh=false) {
     if (!code.current || analysis.current || !ready || !assets.length) return;
     if (!allowRecovery && pause.current) return;
+    clearSearch();
     const controller = new AbortController();
     analysis.current = controller;
     const {signal} = controller;
@@ -119,37 +141,51 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
       if (signal.aborted) return;
       const pending = assets.filter(a => {
         const job = state.get(a.localIdentifier);
-        return !index.has(a.localIdentifier) && (allowRecovery || !job || job.state === 'pending');
+        return (refresh||!index.has(a.localIdentifier)) && (allowRecovery || !job || job.state === 'pending');
       }).sort((a, b) => Number(!!state.get(b.localIdentifier)?.ticket) - Number(!!state.get(a.localIdentifier)?.ticket));
+      let completed = 0;
       async function one(asset: IndexedAsset) {
         const id = asset.localIdentifier;
-        if (!await needsPhotoDescription(id) || signal.aborted || pause.current) return;
-        const old = state.get(id);
-        let ticket = old?.ticket;
-        if (!ticket && !await changeJob({id, state: 'sending', mode}, [old?.state ?? 'pending'])) return;
-        if (signal.aborted || pause.current) {
-          if (!ticket) await changeJob({id, state: 'pending'}, ['sending']);
+        if(signal.aborted||pause.current||(!refresh&&!await needsPhotoDescription(id)))return;
+        const old=state.get(id);
+        const lease=crypto.randomUUID();
+        let ticket=old?.ticket;
+        const legacy=!!ticket&&old?.version!==PHOTO_VERSION;
+        const selected=ticket&&old?.mode?old.mode:mode;
+        const job:Job={id,state:ticket?'waiting':'sending',mode:selected,
+          lease,leaseUntil:Date.now()+180000,refresh,version:legacy?2:PHOTO_VERSION,
+          attempts:(old?.attempts??0)+Number(!ticket),ticket};
+        if(!await changeJob(job,[old?.state??'pending'],old?.lease)){
+          if(old?.state==='sending')throw new PhotoError('Analysen kan redan pågå. Vänta några minuter innan du försöker igen.');
+          return;
+        }
+        if(signal.aborted||pause.current){
+          if(!ticket)await changeJob({...job,state:'pending',leaseUntil:0},['sending'],lease);
           return;
         }
         try {
-          const doc = await requestDescription(id, asset.imageUrl, code.current, signal, mode, async value => {
-            if (!await changeJob({id, state: 'waiting', ticket: value, mode}, ['sending', 'waiting'])) {
-              throw new Error('Photo removed');
+          const doc=await requestDescription(id,asset.imageUrl,code.current,signal,selected,async value=>{
+            if(!await changeJob({...job,state:'waiting',ticket:value},['sending','waiting'],lease))throw Error('Missing local photo');
+            ticket=value;
+          },ticket,legacy);
+          if(await savePhotoDescription(asset,doc,lease)){
+            selector.put(doc);
+            if (!signal.aborted) {
+              setIndex(prev=>new Map(prev).set(id,doc));
+              completed++;
+              setProgress({current: Math.min(completed + 1, pending.length), total: pending.length});
             }
-            ticket = value;
-          }, ticket);
-          if (await savePhotoDescription(asset, doc)) setIndex(prev => new Map(prev).set(id, doc));
-        } catch (e) {
-          // A lost initial response might already have incurred a charge.
-          // Only a new explicit confirmation may resend the image.
-          if (!ticket || (e instanceof PhotoError && e.expired)) {
-            await changeJob({id, state: 'held', mode}, ['sending', 'waiting']);
+          }
+        } catch(e) {
+          // A lost submission may have incurred a charge. An explicit decision
+          // is required to send it again. A receipt can instead be polled safely.
+          if(!ticket||(e instanceof PhotoError&&e.expired)){
+            await changeJob({...job,state:'held',ticket:undefined,leaseUntil:0},['sending','waiting'],lease);
           }
           throw e;
         }
       }
       for (let i = 0; i < pending.length && !signal.aborted && !pause.current; i += 2) {
-        setProgress({current: i + 1, total: pending.length});
         const batch = await Promise.allSettled(pending.slice(i, i + 2).map(one));
         const error = batch.find(r => r.status === 'rejected');
         if (error?.status === 'rejected') throw error.reason;
@@ -174,10 +210,12 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
     setError('');
     setOutcome(null);
     setScope(null);
+    setPhase('intent');
     setSearching(true);
     try {
       const ids = scoped.map(a => a.localIdentifier);
-      const {matches, candidates, indexed} = await requestMatches(query, ids, code.current, signal, mode);
+      const {matches,candidates,indexed}=await requestMatches(query,ids,code.current,signal,mode,index,selector,
+        next=>{if(!signal.aborted)setPhase(next)});
       if (signal.aborted) return;
       setScope({sent: candidates, indexed, total: scoped.length});
       setOutcome({query, textOnly: false, results: matches.map(m => ({
@@ -191,6 +229,7 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
     }
   }
   function removed(ids: string[]) {
+    selector.remove(ids);
     void jobs().then(showRecovery).catch(() => undefined);
     clearSearch();
     setIndex(old => {
@@ -200,7 +239,7 @@ export function useAndroidPhotos(items: IndexedAsset[]) {
     });
   }
 
-  return {photos, missing, index, active, ready, error, progress, outcome, scope, searching, paused, review, waiting, mode,
+  return {photos, missing, upgrades, phase, index, active, ready, error, progress, outcome, scope, searching, paused, review, waiting, pendingFor, mode,
     connect, disconnect, clearSearch, stopAnalysis, analyze, match, removed, dismiss: () => setError('')};
 }
 export type AndroidPhotos = ReturnType<typeof useAndroidPhotos>;

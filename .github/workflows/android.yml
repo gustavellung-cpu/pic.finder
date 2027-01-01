@@ -1,7 +1,7 @@
 name: Android debug
 on:
   push:
-    branches: [codex/android-gallery, codex/android-astra-search, codex/android-library-depth, main]
+    branches: [codex/android-gallery, codex/android-astra-search, codex/android-library-depth, codex/library-groups-recall, main]
     paths: ['android/**', 'src/**', 'public/**', 'package*.json', 'build-android.mjs', 'openai.ts', 'server.ts', 'entitlements.ts', 'index.html', 'vite.config.ts', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:

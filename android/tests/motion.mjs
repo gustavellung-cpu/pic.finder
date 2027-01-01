@@ -37,18 +37,20 @@ await context.route('**/*',async route=>{
   const action=url.slice(api.length);
   requests.push(action);
   const body=req.postDataJSON();
-  if(action==='session')return route.fulfill({json:{model:'gpt-6.3-astra',mode:'persistent',v:2},headers});
+  if(action==='session')return route.fulfill({json:{model:'gpt-6.3-astra',mode:'persistent',v:3,rank_effort:'xhigh'},headers});
   if(action==='describe'){
     if(descriptions.length===1)await hold.promise;
-    const doc={image_id:body.image_id,deep_scene_description_sv:'Två giraffer i solljus bland gröna träd.',
-      deep_scene_description_en:'Two giraffes under green trees.',people_and_appearance:'Två djur',
-      foreground_and_background_details:'Grenar och grönska',place_weather_and_time:'I dagsljus',
-      colors_and_visual_style:'Gröna träd i solsken',all_visible_text_ocr:'',
-      exhaustive_search_terms:'giraffer djur skog natur savann sommar sol grönt dag park kullar träd ljus päls grönska soligt himmel landskap gräs giraff hals grenar gröna djurliv safari skugga värme två afrika vilda fläckar'.split(' ')};
+    const doc={image_id:body.image_id,literal_description_sv:'Två giraffer i solljus bland gröna träd.',
+      literal_description_en:'Two giraffes under green trees.',people_appearance_and_actions:'Två djur',
+      objects_colors_and_micro_details:'Grenar och grönska',situation_and_story:'I dagsljus',
+      mood_atmosphere_and_vibe:'Gröna träd i solsken',visible_text_ocr:'',
+      everyday_user_phrasings_sv:Array.from({length:10},(_,i)=>'Sökfras '+i), conceptual_associations_and_synonyms:'giraffer djur skog natur savann sommar sol grönt dag park kullar träd ljus päls grönska soligt himmel landskap gräs giraff hals grenar gröna djurliv safari skugga värme två afrika vilda fläckar habitat solstrålar lövverk stillhet giraffe giraffes foliage green trees animals'.split(' ')};
     descriptions.push(doc);
     return route.fulfill({json:doc,headers});
   }
-  if(action==='match')return route.fulfill({headers,json:[{image_id:descriptions[0].image_id,
+  if(action==='match')return route.fulfill({headers,json:{intent:{summary_sv:body.query,concepts:[],excluded_terms:[],text_search:false},
+    grant:'a'.repeat(36)+'@'+'b'.repeat(43)}});
+  if(action==='rank')return route.fulfill({headers,json:[{image_id:descriptions[0].image_id,
     relevance_score:96,match_reason_sv:'Giraffer bland gröna träd'}]});
   errors.push('Unexpected endpoint '+action);
   return route.abort();
@@ -119,8 +121,8 @@ try{
     await still('home-'+width);
   }
   assert.equal(requests.length,0);
-  await button('Personer').click();
-  assert.equal(await page.getByLabel('Sök bilder').inputValue(),'personer');
+  await button('Gruppbild').click();
+  assert.equal(await page.getByLabel('Sök bilder').inputValue(),'gruppbild');
   await button('Rensa').click();
   await later(285);
   assert.equal(await css('.pf-android main>form').evaluate(el=>getComputedStyle(el,'::before').opacity),'1');
@@ -212,6 +214,7 @@ try{
   await button('Bilddetaljer').click();
   await later(410);
   await still('edit');
+  assert.equal(await css('.pf-detail-editor').evaluate(dialog=>dialog.matches(':modal')),true);
   await button('Stäng').click();
   await css('.pf-meta').waitFor({state:'detached'});
   await css('.pf-photo').first().click();
@@ -226,6 +229,7 @@ try{
   await still('match');
   assert.equal(requests.filter(x=>x==='describe').length,4);
   assert.equal(requests.filter(x=>x==='match').length,1);
+  assert.equal(requests.filter(x=>x==='rank').length,1);
   await page.emulateMedia({reducedMotion:'reduce'});
   await button('Rensa').click();
   await page.getByLabel('Sök bilder').blur();
@@ -243,6 +247,22 @@ try{
   await css('.pf-photo').first().waitFor();
   assert.equal(await css('.pf-intro').count(),0);
   assert.deepEqual(await animations(),[]);
+  // The text is personal. It may affect local ranking, but must never
+  // be printed on the gallery or trigger another remote request.
+  const postsBeforeNotes=requests.length;
+  await css('.pf-photo').first().click();
+  await button('Bilddetaljer').click();
+  await page.getByLabel('Egna beskrivningar').fill('Ledig tisdag\nUtflykt till Vaxholm');
+  await button('Spara').click();
+  await css('.pf-meta').waitFor({state:'detached'});
+  await page.reload();
+  await css('.pf-photo').first().waitFor();
+  await page.getByLabel('Sök bilder').fill('tisdag Vaxholm');
+  await css('.pf-found-by').first().waitFor();
+  assert.equal(await css('.pf-photo').count(),1);
+  assert.match(await css('.pf-found-by').innerText(),/Din beskrivning/);
+  assert.doesNotMatch(await css('.pf-found-by').innerText(),/tisdag|Vaxholm/i);
+  assert.equal(requests.length,postsBeforeNotes);
   assert.deepEqual(errors,[]);
   console.log('Passed splash, skip, layout, navigation, focus, progress, animated search, touch, Android Back, reduced motion. All requests intercepted.');
 } catch(err){

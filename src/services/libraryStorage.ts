@@ -1,3 +1,4 @@
+import {photoFeatures,type PhotoFeatures} from './perspectiveIndex';
 import {attachDeviceAnalysis} from './deviceVision';
 import {isPhotoDescription, type PhotoDescription} from './photoDescriptions';
 import type {ImageAnalysis} from './picfinderEngine';
@@ -9,8 +10,8 @@ import {
 } from './picfinderEngine';
 
 const DB_NAME = 'picfinder_library_db';
-const DB_VERSION = 4;
-const ANDROID_STORES = ['photo_bytes', 'photo_sources', 'photo_queue', 'photo_state'];
+const DB_VERSION = 5;
+const ANDROID_STORES = ['photo_bytes', 'photo_sources', 'photo_queue', 'photo_state', 'photo_features'];
 const STORE_USER_ASSETS = 'user_assets';
 const STORE_DESCRIPTIONS = 'ai_descriptions';
 const STORE_SAMPLE_CACHE = 'sample_cache';
@@ -169,6 +170,8 @@ export function openLibraryDb(): Promise<IDBDatabase> {
       for (const name of ANDROID_STORES) {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
       }
+      const queue = req.transaction!.objectStore('photo_queue');
+      if(!queue.indexNames.contains('by_state'))queue.createIndex('by_state','state');
       const sources = req.transaction!.objectStore('photo_sources');
       if (!sources.indexNames.contains('by_photo')) sources.createIndex('by_photo', 'id');
       if (!db.objectStoreNames.contains(STORE_DESCRIPTIONS)) {
@@ -213,6 +216,44 @@ export async function readPhotoDescriptions(): Promise<Map<string, PhotoDescript
   } finally { db.close(); }
 }
 
+// Migrate old descriptions in small transactions on the selector worker.
+// A reader that is offline never needs to post an image again for this.
+export async function loadSearchFeatures(consume:(row:PhotoFeatures)=>void) {
+  const db=await openLibraryDb();
+  let after:IDBValidKey|undefined;
+  try {
+    for(;;){
+      const start=after;
+      const keys=await new Promise<IDBValidKey[]>((ok,fail)=>{
+        const tx=db.transaction([STORE_DESCRIPTIONS,'photo_features'],'readwrite');
+        const docs=tx.objectStore(STORE_DESCRIPTIONS), index=tx.objectStore('photo_features');
+        const page=docs.getAllKeys(start===undefined?undefined:IDBKeyRange.lowerBound(start,true),96);
+        page.onsuccess=()=>{
+          for(const key of page.result){
+            const entry=index.get(key);
+            entry.onsuccess=()=>{
+              const row:PhotoFeatures|undefined=entry.result;
+              if(row?.image_id===key&&Array.isArray(row.terms)&&row.masks instanceof Uint16Array&&row.masks.length===row.terms.length){
+                consume(row);return;
+              }
+              const record=docs.get(key);
+              record.onsuccess=()=>{
+                if(typeof key!=='string'||!isPhotoDescription(record.result,key))return;
+                const features=photoFeatures(record.result);
+                index.put(features,key);consume(features);
+              };
+            };
+          }
+        };
+        tx.oncomplete=()=>ok(page.result);
+        tx.onabort=()=>fail(tx.error);
+      });
+      if(keys.length<96)return;
+      after=keys.at(-1);
+    }
+  } finally {db.close()}
+}
+
 export async function needsPhotoDescription(id: string): Promise<boolean> {
   const db = await openLibraryDb();
   try {
@@ -226,17 +267,21 @@ export async function needsPhotoDescription(id: string): Promise<boolean> {
   } finally { db.close(); }
 }
 
-export async function savePhotoDescription(asset: IndexedAsset, doc: PhotoDescription): Promise<boolean> {
+export async function savePhotoDescription(asset: IndexedAsset, doc: PhotoDescription, lease?: string): Promise<boolean> {
   if (!isPhotoDescription(doc, asset.localIdentifier)) throw new Error('Invalid photo description');
+  const features=photoFeatures(doc);
   const db = await openLibraryDb();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS, 'photo_queue'], 'readwrite');
+      const tx = db.transaction([STORE_USER_ASSETS, STORE_DESCRIPTIONS, 'photo_queue','photo_features'], 'readwrite');
+      const current = tx.objectStore('photo_queue').get(doc.image_id);
       const photo = tx.objectStore(STORE_USER_ASSETS).get(doc.image_id);
       let saved = false;
       photo.onsuccess = () => {
         // A deletion or replacement during the network call wins.
-        if (photo.result?.imageUrl !== asset.imageUrl) return;
+        if (photo.result?.imageUrl !== asset.imageUrl || (asset.duplicateGroup && asset.duplicateGroup!==photo.result?.duplicateGroup)) return;
+        if(lease && current.result?.lease!==lease)return;
+        tx.objectStore('photo_features').put(features,doc.image_id);
         tx.objectStore(STORE_DESCRIPTIONS).put(doc);
         tx.objectStore('photo_queue').delete(doc.image_id);
         saved = true;
@@ -334,6 +379,7 @@ export async function deleteUserAssetsFromIndexedDB(ids: string[], strict=false)
       for (const id of ids) {
         store.delete(id);
         tx.objectStore(STORE_DESCRIPTIONS).delete(id);
+        tx.objectStore('photo_features').delete(id);
         tx.objectStore('photo_queue').delete(id);
         tx.objectStore('photo_bytes').delete('pf-blob:full:' + id);
         tx.objectStore('photo_bytes').delete('pf-blob:thumb:' + id);
@@ -544,11 +590,16 @@ function renderCanvasDataUrl(
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.drawImage(source, 0, 0, width, height);
-  const dataUrl = canvas.toDataURL('image/jpeg', quality);
-  return dataUrl.startsWith('data:image/') ? dataUrl : null;
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(source, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    return dataUrl.startsWith('data:image/') ? dataUrl : null;
+  } finally {
+    // Drop the backing store before decoding the next file on WebKit.
+    canvas.width = canvas.height = 1;
+  }
 }
 
 /**
@@ -687,22 +738,33 @@ export function parseLibraryBackupJson(rawJson: string): {
 }
 
 
-// Merge only the new local fields so a concurrent rename, favourite or deletion survives.
-export async function saveDeviceAnalysis(source:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean) {
+// Read and change the current row in a single transaction. A late save
+// must not recreate a removed photo or discard a concurrent analysis/edit.
+async function updateExistingPhoto(source:IndexedAsset, change:(row:IndexedAsset)=>IndexedAsset) {
   const db=await openLibraryDb();
   try{
-    await new Promise<void>((resolve,reject)=>{
+    return await new Promise<IndexedAsset|undefined>((resolve,reject)=>{
       const tx=db.transaction(STORE_USER_ASSETS,'readwrite');
       const store=tx.objectStore(STORE_USER_ASSETS);
       const request=store.get(source.localIdentifier);
+      let saved:IndexedAsset|undefined;
       request.onsuccess=()=>{
         const current:IndexedAsset|undefined=request.result;
-        if(!current || current.imageUrl!==source.imageUrl)return;
-        const next=attachDeviceAnalysis(current,analysis,colorOnly);
-        if(next!==current)store.put(next);
+        if(!current||current.imageUrl!==source.imageUrl)return;
+        saved=change(current);
+        if(saved!==current)store.put(saved);
       };
-      tx.oncomplete=()=>resolve();
-      tx.onabort=()=>reject(tx.error);
+      tx.oncomplete=()=>resolve(saved);
+      tx.onabort=()=>reject(tx.error??new Error('Photo update aborted'));
     });
   }finally{db.close()}
+}
+
+export function saveDeviceAnalysis(source:IndexedAsset,analysis:ImageAnalysis,colorOnly:boolean,refined=true){
+  return updateExistingPhoto(source,current=>attachDeviceAnalysis(current,analysis,colorOnly,refined));
+}
+
+export function savePhotoEdits(source:IndexedAsset){
+  const {searchNotes,albumCategory,isFavorite,personOrPet}=source;
+  return updateExistingPhoto(source,current=>({...current,searchNotes,albumCategory,isFavorite,personOrPet}));
 }

@@ -1,0 +1,60 @@
+.pf-android .pf-viewer footer:has(.pf-perspectives){
+  min-width:0;align-items:flex-start;max-height:min(53dvh,520px);
+  overscroll-behavior:contain;overflow-y:auto;scrollbar-width:thin;
+  background:linear-gradient(125deg,#0f1b3df2,#070b19ed),#070b19;
+}
+.pf-android .pf-viewer footer:has(.pf-perspectives)>div{width:100%;min-width:0}
+.pf-android .pf-viewer footer:has(.pf-perspectives)>div>p:not(.ai-match-full){
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.pf-android .pf-viewer footer:has(.pf-perspectives[open])>div>p:not(.ai-match-full){display:none}
+.pf-android .pf-viewer .pf-perspectives{
+  margin-top:7px;min-width:0;border-top:1px solid #acb8fe30;overflow-wrap:anywhere;white-space:normal;
+}
+.pf-android .pf-perspectives summary{
+  display:flex;align-items:center;gap:7px;min-height:44px;list-style:none;cursor:pointer;
+  font-size:clamp(13px,3.55vw,15px);line-height:1.28;font-weight:650;color:#dedbff;
+}
+.pf-android .pf-perspectives summary::-webkit-details-marker{display:none}
+.pf-android .pf-perspectives summary svg{flex:none;color:#b8aaff}
+.pf-android .pf-perspectives summary svg:last-child{margin-left:auto}
+.pf-android .pf-perspectives[open] summary svg:last-child{transform:rotate(90deg)}
+.pf-android .pf-perspectives h3{margin:15px 0 6px;font-size:13px;font-weight:700;color:#c5bafa}
+.pf-android .pf-viewer .pf-perspectives p{
+  overflow:visible;display:block;max-height:none;white-space:pre-line;
+  color:#e4ebff;font-size:14px;line-height:1.48;
+}
+.pf-android .pf-perspectives ul{display:flex;flex-wrap:wrap;list-style:none;padding:0;gap:7px}
+.pf-android .pf-perspectives li{
+  min-width:0;max-width:100%;color:#ebedff;font-size:13px;line-height:1.35;
+}
+.pf-android .pf-perspectives small{display:block;color:#bbc4e2;margin-top:8px;font-size:12px}
+.pf-android .pf-perspectives .pf-refresh,.pf-android .pf-ai .pf-upgrade{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;
+  padding:8px 13px;border-radius:17px;font-size:14px;font-weight:650;
+}
+.pf-android .pf-perspectives .pf-refresh{
+  width:100%;margin-top:16px;background:linear-gradient(115deg,#505bdb,#6d28d9);
+  color:#fff;box-shadow:inset 0 1px #ffffff42,0 6px 21px #8b5cf62b;
+}
+.pf-android .pf-ai .pf-upgrade{background:var(--chip);color:var(--accent);border:1px solid var(--line)}
+.pf-android .pf-perspectives .pf-refresh:active{opacity:.74}
+@media (prefers-reduced-motion:no-preference){
+ .pf-android .pf-perspectives summary svg:last-child{transition:transform .23s ease}
+ .pf-android .pf-perspectives[open] section{animation:pf-reveal .23s cubic-bezier(.15,.83,.3,1)}
+ @keyframes pf-reveal{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+}
+@media(max-height:500px){
+ .pf-android .pf-viewer:has(.pf-perspectives) .pf-strip{display:none}
+ .pf-android .pf-viewer footer:has(.pf-perspectives){max-height:40dvh}
+ .pf-android .pf-viewer footer:has(.pf-perspectives[open]){max-height:59dvh}
+}
+.pf-android .pf-context{
+  display:flex;align-items:center;gap:8px;max-width:100%;
+  min-height:44px;margin:6px 0 8px;padding:8px 14px;
+  background:var(--chip);border:1px solid var(--line);border-radius:20px;
+  color:var(--accent);font-weight:600;font-size:14px;text-align:left;
+}
+.pf-android .pf-context svg{flex:none}
+.pf-android .pf-context span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pf-android .pf-context:active{opacity:.75}

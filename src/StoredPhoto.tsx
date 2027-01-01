@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState, type ImgHTMLAttributes} from 'react';
-import {isStored, storedBlob} from './services/photoStore';
+import {isStored, photoData, storedBlob} from './services/photoStore';
+import {apple} from './iPhone';
 
 type Props = ImgHTMLAttributes<HTMLImageElement> & {src: string};
 
@@ -17,6 +18,14 @@ function LocalPhoto({src, ...props}: Props) {
       const expected = ++version;
       if (current) { URL.revokeObjectURL(current); current = undefined; }
       if (!visible) { setUrl(undefined); return; }
+      if (apple) {
+        // Offline WebKit may refuse a freshly minted blob: URL. Decode just
+        // the visible thumbnail (or the open photo), not the whole library.
+        photoData(src).then(data=>{
+          if(version===expected)setUrl(data);
+        }).catch(()=>{if(version===expected)setUrl('./empty.svg')});
+        return;
+      }
       storedBlob(src).then(blob => {
         if (version === expected) { current = URL.createObjectURL(blob); setUrl(current); }
       }).catch(() => { if (version === expected) setUrl('./empty.svg'); });

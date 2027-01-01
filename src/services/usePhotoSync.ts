@@ -61,6 +61,7 @@ export function usePhotoSync(setItems: GallerySetter, loaded: boolean) {
   const stopped = useRef(false);
   const alive = useRef(false);
   const revisit = useRef(false);
+  const authorizing = useRef(false);
   const hidden = () => document.visibilityState === 'hidden';
 
   async function sync(reason: 'authorize' | 'manual' | 'resume' | 'auto') {
@@ -78,6 +79,7 @@ export function usePhotoSync(setItems: GallerySetter, loaded: boolean) {
       setItems(prev => incoming.concat(prev));
     };
     try {
+      if (reason === 'authorize') authorizing.current = true;
       const saved = await readCursor();
       const {access: allowed} = await send(reason === 'authorize' ? 'authorize' : 'status');
       if (!allowed || !alive.current) return;
@@ -87,7 +89,10 @@ export function usePhotoSync(setItems: GallerySetter, loaded: boolean) {
         if (reason !== 'auto' || saved) setError('Bildåtkomst saknas. Välj bilder själv eller ändra behörigheten i Android. Lokala kopior finns kvar.');
         return;
       }
-      if (reason === 'auto' && (!saved || saved.phase === 'paused')) return;
+      // After a user opens Android Settings to grant access, there may be
+      // no previous cursor. A plain launch still never initiates a first sync.
+      if (reason === 'auto' && !authorizing.current && (!saved || saved.phase === 'paused')) return;
+      authorizing.current = false;
       const resume = saved && saved.access === allowed && saved.phase !== 'complete'
         && (reason === 'resume' || reason === 'auto');
       current = resume ? {...saved, phase: 'running'} : {
@@ -172,5 +177,8 @@ export function usePhotoSync(setItems: GallerySetter, loaded: boolean) {
   }, [loaded]);
   return {available: !!native(), access, cursor, busy, error, loaded,
     authorize: () => sync('authorize'), refresh: () => sync('manual'), resume: () => sync('resume'),
-    pause: () => { stopped.current = true; }, settings: () => send('settings').catch(() => setError('Öppna appens behörigheter i Android.'))};
+    pause: () => { stopped.current = true; }, settings: () => {
+      if (access === 'denied') authorizing.current = true;
+      return send('settings').catch(() => setError('Öppna appens behörigheter i Android.'));
+    }};
 }
