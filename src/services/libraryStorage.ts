@@ -590,11 +590,16 @@ function renderCanvasDataUrl(
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.drawImage(source, 0, 0, width, height);
-  const dataUrl = canvas.toDataURL('image/jpeg', quality);
-  return dataUrl.startsWith('data:image/') ? dataUrl : null;
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(source, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    return dataUrl.startsWith('data:image/') ? dataUrl : null;
+  } finally {
+    // Drop the backing store before decoding the next file on WebKit.
+    canvas.width = canvas.height = 1;
+  }
 }
 
 /**
@@ -733,22 +738,33 @@ export function parseLibraryBackupJson(rawJson: string): {
 }
 
 
-// Merge only the new local fields so a concurrent rename, favourite or deletion survives.
-export async function saveDeviceAnalysis(source:IndexedAsset, analysis:ImageAnalysis, colorOnly:boolean,refined=true) {
+// Read and change the current row in a single transaction. A late save
+// must not recreate a removed photo or discard a concurrent analysis/edit.
+async function updateExistingPhoto(source:IndexedAsset, change:(row:IndexedAsset)=>IndexedAsset) {
   const db=await openLibraryDb();
   try{
-    await new Promise<void>((resolve,reject)=>{
+    return await new Promise<IndexedAsset|undefined>((resolve,reject)=>{
       const tx=db.transaction(STORE_USER_ASSETS,'readwrite');
       const store=tx.objectStore(STORE_USER_ASSETS);
       const request=store.get(source.localIdentifier);
+      let saved:IndexedAsset|undefined;
       request.onsuccess=()=>{
         const current:IndexedAsset|undefined=request.result;
-        if(!current || current.imageUrl!==source.imageUrl)return;
-          const next=attachDeviceAnalysis(current,analysis,colorOnly,refined);
-        if(next!==current)store.put(next);
+        if(!current||current.imageUrl!==source.imageUrl)return;
+        saved=change(current);
+        if(saved!==current)store.put(saved);
       };
-      tx.oncomplete=()=>resolve();
-      tx.onabort=()=>reject(tx.error);
+      tx.oncomplete=()=>resolve(saved);
+      tx.onabort=()=>reject(tx.error??new Error('Photo update aborted'));
     });
   }finally{db.close()}
+}
+
+export function saveDeviceAnalysis(source:IndexedAsset,analysis:ImageAnalysis,colorOnly:boolean,refined=true){
+  return updateExistingPhoto(source,current=>attachDeviceAnalysis(current,analysis,colorOnly,refined));
+}
+
+export function savePhotoEdits(source:IndexedAsset){
+  const {searchNotes,albumCategory,isFavorite,personOrPet}=source;
+  return updateExistingPhoto(source,current=>({...current,searchNotes,albumCategory,isFavorite,personOrPet}));
 }

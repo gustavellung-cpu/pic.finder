@@ -122,3 +122,27 @@ test('a different snapshot URL keeps valid analysis but a stale model triggers a
  assert.notEqual(current.thumbnailUrl,a.thumbnailUrl);
  assert.equal(fromPhoto(row,'next',{...record,analysisModel:'older'}).status,'pending');
 });
+
+test('camera roll keeps failed writes pending and reports basic analysis separately',async()=>{
+ const h=harness(photos(3)),write=h.opts.store.save;
+ let basic=-1;
+ h.opts.store.save=async row=>{
+   if(row.key==='ios:id-0')throw Error('Storage interrupted');
+   return write(row);
+ };
+ await scan({...h.opts,analyze:async value=>({analysis:demo,colorOnly:false,refined:!value.endsWith('1')}),
+   show:(items,rows,done,reused,missed,partial)=>{
+     basic=partial;
+     h.opts.show(items,rows,done,reused,missed);
+   }});
+ assert.equal(basic,1);
+ assert.deepEqual(h.status(),[3,0,1]);
+ assert.equal(h.items()[0].status,'pending');
+ assert.equal(h.items()[1].analysisModel,FALLBACK_MODEL);
+ assert.equal(h.items()[2].analysisModel,DEVICE_MODEL);
+ h.opts.store.save=write;
+ await scan(h.opts);
+ assert.deepEqual(h.reads,[0,1,2,0,1]);
+ assert.deepEqual(h.status(),[3,1,0]);
+ assert.ok(h.items().every(a=>a.analysisModel===DEVICE_MODEL));
+});

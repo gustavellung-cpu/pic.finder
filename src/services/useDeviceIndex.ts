@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react';
-import {attachDeviceAnalysis, needsDeviceIndex} from './deviceVision';
+import {needsDeviceIndex} from './deviceVision';
 import {saveDeviceAnalysis} from './libraryStorage';
 import {photoData} from './photoStore';
 import type {IndexedAsset, ImageAnalysis} from './picfinderEngine';
@@ -73,10 +73,15 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
           clearTimeout(waiting);
           const {analysis,colorOnly,refined}=result;
           if(!analysis){incomplete=true;continue}
-          if(colorOnly||refined===false)incomplete=true;
+          // Only a committed row is complete. A failed write must remain
+          // pending, including when a user taps retry without reloading.
+          const saved=await saveDeviceAnalysis(a,analysis,colorOnly,refined).catch(()=>undefined);
+          if(generation.current!==batch)return;
+          if(!saved){incomplete=true;continue}
+          if(needsDeviceIndex(saved))incomplete=true;
+          const {analysis:stored,analysisModel,indexedAt,status,lastError}=saved;
           setAssets(prev=>prev.map(item=>item.localIdentifier===id && item.imageUrl===a.imageUrl?
-            attachDeviceAnalysis(item,analysis,colorOnly,refined):item));
-          await saveDeviceAnalysis(a,analysis,colorOnly,refined).catch(()=>{incomplete=true});
+            {...item,analysis:stored,analysisModel,indexedAt,status,lastError}:item));
         }
       }catch{
         incomplete=true;
@@ -87,7 +92,7 @@ export function useDeviceIndex(assets:IndexedAsset[],setAssets:Dispatch<SetState
           worker.current?.terminate();
           worker.current=null;
           running.current=false;
-          setFailed(incomplete);
+          setFailed(previous=>previous||incomplete);
           setProgress('');
         }
       }

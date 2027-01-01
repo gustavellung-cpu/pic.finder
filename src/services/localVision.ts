@@ -24,11 +24,25 @@ async function asset(url:string,hash:string){
     const data=await verified(old).catch(()=>null);
     if(data)return data;
   }
-  const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000)});
-  const data=await verified(response);
-  if(!data)throw Error('model integrity');
-  await cache?.put(url,new Response(data)).catch(()=>{});
-  return data;
+  // Only pinned, static model resources are retried. Both attempts
+  // share the initial time limit, with no image data or API calls.
+  const signal=AbortSignal.timeout(180000);
+  async function load(retry:boolean):Promise<ArrayBuffer>{
+    try{
+      const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal,
+        cache:retry?'reload':'default'});
+      const data=await verified(response);
+      if(!data)throw Error('model integrity');
+      return data;
+    }catch(error){
+      if(retry||signal.aborted||location.protocol==='capacitor:')throw error;
+      await new Promise(resolve=>setTimeout(resolve,450));
+      return load(true);
+    }
+  }
+  const bytes=await load(false);
+  await cache?.put(url,new Response(bytes)).catch(()=>{});
+  return bytes;
 }
 
 async function startDetector(){
@@ -55,16 +69,8 @@ async function startDetector(){
       baseOptions:{modelAssetBuffer:new Uint8Array(weights),delegate:'CPU'},
       runningMode:'IMAGE', scoreThreshold:0.20, maxResults:40
     });
-    let scenes:ImageClassifier|null=null;
-    if(sceneWeights){
-      try{
-        scenes=await ImageClassifier.createFromOptions(files(),{
-          ...(mainThread?{canvas:document.createElement('canvas')}:{}),
-          baseOptions:{modelAssetBuffer:new Uint8Array(sceneWeights),delegate:'CPU'},
-          runningMode:'IMAGE',maxResults:4
-        });
-      }catch{ /* Low-memory devices can still search detected objects. */ }
-    }
+    // Reserve memory for people and object detection before the optional
+    // scene classifier on devices with a small WebAssembly memory budget.
     let detail:ObjectDetector|null=null;
     if(detailWeights){
       try{
@@ -74,6 +80,16 @@ async function startDetector(){
           runningMode:'IMAGE',scoreThreshold:.20,maxResults:40
         });
       }catch{ /* Keep the established detector on memory-constrained devices. */ }
+    }
+    let scenes:ImageClassifier|null=null;
+    if(sceneWeights){
+      try{
+        scenes=await ImageClassifier.createFromOptions(files(),{
+          ...(mainThread?{canvas:document.createElement('canvas')}:{}),
+          baseOptions:{modelAssetBuffer:new Uint8Array(sceneWeights),delegate:'CPU'},
+          runningMode:'IMAGE',maxResults:4
+        });
+      }catch{ /* Low-memory devices can still search detected objects. */ }
     }
     return {objects,scenes,detail};
   }finally{
@@ -105,10 +121,19 @@ export async function analyzePhoto(data:string){
     if('decode' in image){image.src=data;await image.decode()}
     const scale=Math.min(1,512/Math.max(image.width,image.height));
     const canvas=surface(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)));
-    const ctx=canvas.getContext('2d',{willReadFrequently:true})!;
-    ctx.drawImage(image,0,0,canvas.width,canvas.height);
-    if('close' in image)image.close();
-    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+    try{
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      try{
+        if(!ctx)throw Error('image buffer unavailable');
+        ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      }finally{if('close' in image)image.close()}
+      return await analyzeCanvas(canvas,ctx.getImageData(0,0,canvas.width,canvas.height));
+    }finally{
+      canvas.width=canvas.height=1;
+    }
+}
+
+async function analyzeCanvas(canvas:HTMLCanvasElement|OffscreenCanvas,pixels:ImageData){
     if(lastFailure&&Date.now()-lastFailure>60000)retryDetector();
     detector??=startDetector().catch(()=>{lastFailure=Date.now();return null});
     const models=await detector;

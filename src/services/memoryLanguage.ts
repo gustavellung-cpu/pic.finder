@@ -81,6 +81,9 @@ const action='(?:(?:kan du |vill du )?(?:sök(?:a)?|leta|kolla|titta|gå|hitta|�
 
 const scopeOnly=new RegExp('^'+action+scope+'[.!?]*$','iu');
 const scopeFirst=new RegExp('^'+action+scope+'\\s*(?::|(?:efter|med|på|av|där|som|for|with)(?=\\s|$))\\s*','iu');
+// A negative condition belongs to the search, even if it is the first
+// word after the scope. Only strip the command itself.
+const negativeScope=new RegExp('^'+action+scope+'\\s+(?=(?:utan|inte|ej|ingen|inga|inget|without|not|no)\\s+|-\\p{L})','iu');
 const scopeLast=new RegExp('\\s+(?:i|ur|från|in) '+scope+'[.!?]*$','iu');
 
 // Keep scope commands out of OCR and out of paid calls. Quotes, exclusions
@@ -88,7 +91,7 @@ const scopeLast=new RegExp('\\s+(?:i|ur|från|in) '+scope+'[.!?]*$','iu');
 export function libraryQuery(raw: string) {
   const value = raw.trim();
   if(scopeOnly.test(value))return {all:true,text:''};
-  const prefix=scopeFirst.exec(value);
+  const prefix=scopeFirst.exec(value)??negativeScope.exec(value);
   if(prefix)return {all:true,text:value.slice(prefix[0].length).trim()};
   const tail=scopeLast.exec(value);
   if(tail && (value.match(/["“”„]/gu)?.length??0)%2===0)return {all:true,text:value.slice(0,tail.index).trim()};

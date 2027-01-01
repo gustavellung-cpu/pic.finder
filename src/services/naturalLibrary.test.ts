@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {computeLexicalScores,type IndexedAsset,type DetectedObject} from './picfinderEngine';
 import {libraryQuery} from './memoryLanguage';
+import {localExplanations} from './localExplanations';
 import {libraryPhrasings,photoPhrasings} from './photoPhrasings';
 import {consistentMatch} from './perspectiveIndex';
 import {categories} from './photoVocabulary';
@@ -245,4 +246,71 @@ test('ordinary speech preserves a scene or subject outside the command words',()
     'vårat gäng på bild','allt med minst 3 pers'],['four','five']);
   check(['vovven utan en blå buss'],['dog','pair']);
   check(['bilar utan nån människa','4 hundar','fyra människor med en hund'],[]);
+});
+
+test('all-library filters retain negations and OR applies shared exclusions to each subject',()=>{
+  assert.deepEqual(libraryQuery('sök i hela biblioteket utan hund'),{all:true,text:'utan hund'});
+  assert.deepEqual(libraryQuery('alla mina foton utan människor'),{all:true,text:'utan människor'});
+  assert.deepEqual(libraryQuery('"alla bilder utan hund"'),{all:false,text:'"alla bilder utan hund"'});
+  const withCat=item('cat4',[{name:'katt',count:1},{name:'person',count:4}]);
+  const album=[...set,withCat];
+  const preview=new PreviewIndex();
+  for(const a of album)preview.put(a);
+  const cases:[string,string[]][]=[
+    ['4 personer utan hund eller katt',['four']],
+    ['hund eller katt men inga personer',['dog','cat']],
+    ['hund eller katt utan personer',['dog','cat']],
+    ['hund utan katt eller katt utan hund',['dog','cat','pair','cat4']],
+    ['hund\nkatt utan personer',['dog','cat','pair']],
+    ['fyra eller fem personer',['four','cat4','five']],
+    ['"hund eller katt"',[]],
+  ];
+  for(const [query,ids] of cases){
+    check([query],ids,album);
+    assert.deepEqual(preview.search(query),computeLexicalScores(query,album),query);
+  }
+});
+
+test('a group with nobody cropped differs from a group where not everyone is fully visible',()=>{
+  const album=[...set,crowd('whole',4,0)];
+  check(['gruppbild där ingen syns delvis','gruppbild där alla är helt synliga',
+    'gruppbild där inga personer är avklippta'],['five','whole'],album);
+  check(['4 personer varav ingen är avklippt','fyra personer där alla syns helt'],['whole'],album);
+  check(['fyra personer där inte alla syns helt','fyra personer varav två bara syns delvis'],['four'],album);
+  assert.equal(consistentMatch('gruppbild där ingen syns delvis',rink('x')),false);
+  assert.equal(consistentMatch('gruppbild där ingen syns delvis',rink('y',{
+    people_appearance_and_actions:'4 personer totalt, varav 0 delvis synliga.'})),true);
+});
+
+test('notes retain the quoted wording but do not assert excluded objects',()=>{
+  const album=[{...item('pet'),searchNotes:'Hund utan personer'},{...item('empty'),searchNotes:'Ingen hund eller katt'}];
+  check(['hund','hund utan människor','"Hund utan personer"'],['pet'],album);
+  check(['katt','personer','hund med en person'],[],album);
+  check(['"Ingen hund eller katt"'],['empty'],album);
+});
+
+test('precise owner totals and partial counts work across lines without borrowing from other subjects',()=>{
+  const noted=(id:string,searchNotes:string)=>({...item(id),searchNotes});
+  const album=[noted('one','Fyra personer, varav två syns bara delvis'),noted('rows','4 personer\n2 syns bara delvis'),
+    noted('pets','4 hundar\n2 syns delvis'),noted('range','minst fyra personer'),
+    noted('contradiction','4 personer\n3 personer\n2 syns delvis'),
+    noted('unknown','4 personer\n2 syns delvis\n3 syns delvis'),noted('too-many','4 personer\n5 syns delvis'),
+    {...crowd('clear',4,2),searchNotes:'4 personer varav ingen syns delvis'}];
+  check(['fyra personer varav två bara syns delvis','två delvis synliga personer'],['one','rows'],album);
+  check(['4 personer där ingen syns delvis'],['clear'],album);
+  check(['4 personer'],['one','rows','unknown','too-many','clear'],album);
+  check(['5 delvis synliga personer','3 delvis synliga personer'],[],album);
+  const uncertain=[noted('lower','4 personer varav minst två syns delvis'),noted('approx','4 personer\nungefär två syns delvis')];
+  check(['4 personer'],['lower','approx'],uncertain);
+  check(['4 personer där ingen syns delvis','2 delvis synliga personer'],[],uncertain);
+  check(['2 delvis synliga personer'],[],[noted('mixed','Fyra personer och tre hundar varav två syns delvis')]);
+});
+
+test('an owner correction remains visible when other labels precede the head count',()=>{
+  const corrected={...crowd('corrected',2,0),searchNotes:'På hemlig utflykt\n4 personer'};
+  for(const q of ['buss med fyra personer','fyra personer med buss','januari buss fyra personer']){
+    const label=localExplanations(q,[corrected]).get('corrected')??'';
+    assert.match(label,/Din beskrivning/u,q);
+    assert.doesNotMatch(label,/2 personer|hemlig/u,q);
+  }
 });

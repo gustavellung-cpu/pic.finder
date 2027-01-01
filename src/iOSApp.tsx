@@ -18,7 +18,7 @@ export default function IOSApp(){
  const [icloud,download]=useState(()=>flag(cloud));
  const [message,note]=useState('');
  const [options,expand]=useState(false);
- const [stats,count]=useState({done:0,reused:0,missed:0});
+ const [stats,count]=useState({done:0,reused:0,missed:0,partial:0});
  const prompting=useRef(false);
  const returning=useRef(false);
  async function openSettings(){
@@ -28,7 +28,7 @@ export default function IOSApp(){
  function stop(clear:boolean){
    generation.current++;
    status('');
-   if(clear){set([]);rows.current=[];count({done:0,reused:0,missed:0})}
+   if(clear){set([]);rows.current=[];count({done:0,reused:0,missed:0,partial:0})}
    void native('stop').catch(()=>{});
  }
  async function disconnect(){
@@ -63,9 +63,9 @@ export default function IOSApp(){
      if(!active())return;
      vision.retryDetector();
      await scan({call:native,cloud:flag(cloud),active,store:cache,analyze:vision.analyzePhoto,
-       show(photos,list,done,reused,missed){
+       show(photos,list,done,reused,missed,partial){
          if(!active())return;
-         rows.current=list;set(photos);count({done,reused,missed});
+         rows.current=list;set(photos);count({done,reused,missed,partial});
          status(done<photos.length?'Lokal AI · '+done+' av '+photos.length:'');
        }});
    }catch{
@@ -111,11 +111,11 @@ export default function IOSApp(){
    }finally{if(running)void sync()}
  }
  const controls=<section className="pf-roll" data-connected={connected} aria-label="Kamerarulle" data-access={access} data-done={stats.done}
-    data-count={items.length} data-reused={stats.reused} data-missed={stats.missed}>
+    data-count={items.length} data-reused={stats.reused} data-missed={stats.missed} data-basic={stats.partial}>
    <div className="pf-roll-line">
      <Images size={19} aria-hidden="true"/>
      <div><strong>Kamerarulle</strong>
-       <p>{!connected?'Analysera automatiskt på din iPhone.':paused?'Pausad · bilderna är dolda':(access==='limited'?'Bara valda bilder':'Hela biblioteket')+' · '+(stats.done-stats.missed)+' av '+items.length+' klara'}</p>
+       <p>{!connected?'Analysera automatiskt på din iPhone.':paused?'Pausad · bilderna är dolda':(access==='limited'?'Bara valda bilder':'Hela biblioteket')+' · '+(stats.done-stats.missed-stats.partial)+' av '+items.length+' klara'}</p>
      </div>
      {!connected ? null :
        <button type="button" aria-label="Kamerarullens inställningar" aria-expanded={options} onClick={()=>expand(!options)}><Settings2 size={19}/></button>}
@@ -127,9 +127,10 @@ export default function IOSApp(){
      </button>
    </>}
    {message&&<p role="status">{message}</p>}
-   {!!stats.missed&&<p>{stats.missed} kunde inte läsas. Kontrollera iCloud och försök igen.</p>}
+   {!!stats.missed&&<p>{stats.missed} kunde inte läsas eller sparas. Kontrollera iCloud och lagringsutrymmet.</p>}
+   {!!stats.partial&&<p>{stats.partial===1?'En bild har':stats.partial+' bilder har'} bara grundanalys. Tryck på Uppdatera för att försöka igen.</p>}
    {connected&&progress&&<p>Håll appen öppen. Analysen fortsätter nästa gång du öppnar den.</p>}
-   {connected&&(paused||progress||options||!!message||!!stats.missed)&&<div className="pf-roll-buttons">
+   {connected&&(paused||progress||options||!!message||!!stats.missed||!!stats.partial)&&<div className="pf-roll-buttons">
      <button type="button" data-pause onClick={togglePause}>{paused?'Fortsätt':'Pausa'}</button>
      {!progress&&!paused&&<button type="button" data-refresh onClick={()=>void sync()}>Uppdatera</button>}
    </div>}

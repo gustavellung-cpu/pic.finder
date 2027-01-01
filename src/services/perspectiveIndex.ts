@@ -156,14 +156,16 @@ export class PerspectiveIndex {
     return [...matches];
   }
   candidates(query:string,scope:readonly string[],intent?:SearchIntent){
-    const parsed=parseSearchQuery(query);
+    const choices=alternatives(query);
+    const parsed=parseSearchQuery(choices.length===1?choices[0]:query);
     const positive=peoplePhrases(memoryLanguage(parsed.positiveQuery));
     const n=this.rows.length;
     const scores=new Int32Array(n),best=new Uint8Array(n),masks=new Uint16Array(n);
     const touched=new Int32Array(n);
     const previous=new Uint16Array(n);
-    const multi=alternatives(query).length>1;
+    const multi=choices.length>1;
     const counts=multi?[]:constraints(parsed.positiveQuery);
+    if(!multi&&parsed.excludePartialPeople)counts.push({number:0,op:'exakt',partial:true});
     const quoted=parsed.exactPhrases.map(t=>' '+extractWords(t).join(' ')+' ');
     const bonus=parsed.ocrFocused||intent?.text_search||/\b(kvitto|receipt|text|skylt)\b/u.test(positive);
     function apply(list:Map<number,number>|undefined,scale:number,negative:boolean,table:Uint8Array){
@@ -256,8 +258,9 @@ export function fitRankRequest(ids:string[],docs:Map<string,PhotoDescription>){
 export function consistentMatch(query:string,doc:PhotoDescription):boolean{
   const choices=alternatives(query);
   if(choices.length>1)return choices.some(choice=>consistentMatch(choice,doc));
-  const parsed=parseSearchQuery(query);
+  const parsed=parseSearchQuery(choices[0]??query);
   const count=describedPeople(doc);
+  if(parsed.excludePartialPeople&&count?.partial)return false;
   if(!countFits(constraints(parsed.positiveQuery),count))return false;
   if(count?.total && parsed.excludedTerms.some(t=>(equivalents.get(t)??t)==='person'))return false;
   const d=summary(doc);

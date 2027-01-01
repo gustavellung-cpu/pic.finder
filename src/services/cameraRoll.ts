@@ -74,7 +74,7 @@ export async function collect(call:Call,session:Snapshot,active:()=>boolean){
 export async function scan(opts:{
    call:Call,cloud:boolean,active:()=>boolean,store:typeof cache,
    analyze:(src:string)=>Promise<{analysis:ImageAnalysis,colorOnly:boolean,refined?:boolean}>,
-   show:(assets:IndexedAsset[],rows:Row[],done:number,reused:number,missed:number)=>void
+   show:(assets:IndexedAsset[],rows:Row[],done:number,reused:number,missed:number,partial:number)=>void
 }){
  const {call,active,store,show}=opts;
  const session=await call<Snapshot>('start',{cloud:opts.cloud});
@@ -87,8 +87,8 @@ export async function scan(opts:{
  await store.remove([...previous.keys()].filter(k=>!keys.has(k)));
  if(!active())return;
  const reused=photos.reduce((n,a)=>n+Number(a.status==='indexed'),0);
- let done=reused,missed=0,last=Date.now();
- show(photos.slice(),rows,done,reused,missed);
+ let done=reused,missed=0,partial=0,last=Date.now();
+ show(photos.slice(),rows,done,reused,missed,partial);
  for(const r of rows){
    if(!active())return;
    const item=photos[r.slot];
@@ -104,13 +104,21 @@ export async function scan(opts:{
    if(!active())return;
    if(analysis){
      const next={...photos[r.slot],analysis,analysisModel,indexedAt:new Date().toISOString(),status:'indexed' as const};
-     photos[r.slot]=next;
-     await store.save(cacheRecord(r,next));
+     try{
+       await store.save(cacheRecord(r,next));
+       if(!active())return;
+       photos[r.slot]=next;
+       if(analysisModel===FALLBACK_MODEL)partial++;
+     }catch{
+       // A transient storage issue must not skip the remaining library.
+       // Only the successfully committed rows are eligible for reuse.
+       missed++;
+     }
    }else missed++;
    done++;
    if(!active())return;
    if(Date.now()-last>=1200||done===photos.length){
-     show(photos.slice(),rows,done,reused,missed);
+     show(photos.slice(),rows,done,reused,missed,partial);
      last=Date.now();
    }
    await new Promise(resolve=>setTimeout(resolve,16));

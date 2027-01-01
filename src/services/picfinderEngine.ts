@@ -135,6 +135,7 @@ export interface SearchOutcome {
 
 export interface ParsedSearchQuery {
   positiveQuery: string;
+  excludePartialPeople?: boolean;
   exactPhrases: string[];
   excludedTerms: string[];
   requiredMediaTypes: string[];
@@ -259,6 +260,17 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
   });
 
   const excludedTerms: string[] = [];
+  // Negating visibility of a subset is different from excluding all people.
+  // Quotes have already been separated, so signs and OCR stay literal.
+  let excludePartialPeople=false;
+  const allVisible=/^(?:alla syns helt|alla är helt synliga|alla kom med helt)[.!?]*$/iu.test(working.trim());
+  working=working
+    .replace(/(?:^|\s)inte alla (?:kom|är|var|syns|fick plats) (?:helt |med )?(?:med|helt)(?: synliga)?(?=\s|[,.!?]|$)/giu,' någon delvis')
+    .replace(/(?:^|\s)(?:(?:där|varav|men|och|fast)\s+)?(?:ingen(?: (?:av (?:dem|oss|personerna)|person|människa))?(?: (?:syns|är|kom|var|syns bara|är bara))? (?:delvis(?: synlig)?|till hälften|skymtar|avklippt|avskuren|beskuren|skymd|i bildkanten|vid (?:bildkanten|kanten))|(?:utan|inga) (?:delvis synliga|avklippta|avskurna|beskurna|skymda) (?:personer|människor)|inga (?:personer|människor) (?:syns delvis|är (?:avklippta|avskurna|skymda|beskurna))|alla (?:syns helt|är helt synliga|kom med helt))(?=\s|[,.!?]|$)/giu,()=>{
+    excludePartialPeople=true;
+    return ' ';
+  });
+  if(excludePartialPeople&&allVisible)working='personer';
   // Match Swedish negation markers: "utan X", "inte X", "ej X", or "-word"
   working = working
     // Normalize incomplete framing before extracting exclusions. "Inte
@@ -268,7 +280,6 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
     .replace(/(?:^|\s)(?:(?:där|och|men|fast) )?ingen (?:är|var|kom) med(?=\s|[,.!?]|$)/giu,' utan personer')
     .replace(/(?:^|\s)(?:(?:när|där) )?(?:det )?inte (?:är|var|finns|syns) (?:några|någon|nån) (personer|person|folk|människor|människa)(?: med)?(?=\s|[,.!?]|$)/giu,' utan $1')
     .replace(/(?:^|\s)utan att (?:(?:några|någon|nån) )?(personer|person|folk|människor|människa) (?:syns|är med|finns med)(?=\s|[,.!?]|$)/giu,' utan $1')
-    .replace(/(?:^|\s)inte alla (?:kom|är|var|syns|fick plats) (?:helt |med )?(?:med|helt)(?=\s|[,.!?]|$)/giu,' någon delvis')
     .replace(/(?:^|\s)inte (?:kom|är|var|syntes|syns) (?:med helt|helt med|helt)(?=\s|[,.!?]|$)/giu,' delvis')
     .replace(/\b(?:(?:kom|kommer|fick plats|är|syns|är med)\s+)?inte (?:med helt|helt (?:synlig(?:a)?|med)|hela vägen med)(?=\s|$)/giu,'delvis')
     .replace(/(?:^|\s)(?:(?:där|och|men|fast)\s+)?(?:ingen|inga|inget|no)\s+([\p{L}]{2,})(?:\s+(?:är med|syns|finns med|alls))?(?=\s|[,.!?]|$)/giu,' utan $1')
@@ -305,6 +316,7 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
 
   return {
     positiveQuery,
+    ...(excludePartialPeople?{excludePartialPeople}:{}),
     exactPhrases,
     excludedTerms: Array.from(new Set(excludedTerms)),
     requiredMediaTypes,
@@ -429,8 +441,10 @@ function explicitCounts(lines:string[]){
     for(let i=1;i<words.length;i++){
       const n=quantity(words[i-1]);
       if(!n || !/^(?:person|hund|katt|bil|cykel|buss|häst|fågel)$/.test(words[i]))continue;
-      if(/^(?:minst|högst|max|cirka|omkring|varav|eller|inte|utan|över|under|än)$/.test(words[i-2]))continue;
-      if(words.slice(i+1,i+5).some(partialWord) && !words.includes('varav'))continue;
+      if(/^(?:minst|högst|max|cirka|ungefär|omkring|varav|eller|inte|utan|över|under|än)$/.test(words[i-2]))continue;
+      if(words.slice(i+1,i+5).some(partialWord) && !words.includes('varav') &&
+        !(quantity(words[i+1])&&partialWord(words[i+2]))&&
+        !(quantity(words[i+2])&&partialWord(words[i+3])))continue;
       if(counts.has(words[i]) && counts.get(words[i])!==Number(n))ambiguous.add(words[i]);
       counts.set(words[i],Number(n));
     }
@@ -438,10 +452,56 @@ function explicitCounts(lines:string[]){
   for(const subject of ambiguous)counts.delete(subject);
   return counts;
 }
+
+// Keep owner-provided corrections separate from detector output. A line
+// such as "2 syns bara delvis" may refer back to a single explicit total.
+// Neither a guess nor a second, conflicting number is an exact correction.
+function noteEvidence(text:string){
+  const lines:string[]=[],amounts:string[]=[];
+  const explicit=new Set<number>(),implicit=new Set<number>();
+  let uncertainPartial=false,uncertainImplicit=false;
+  for(const raw of text.split('\n')){
+    if(!raw.trim())continue;
+    const choices=alternatives(raw);
+    for(const choice of choices){
+      const {parsed}=splitExclusions(choice);
+      lines.push([parsed.positiveQuery,...parsed.exactPhrases].join(' '));
+      if(choices.length!==1||/[?]|\d\s*[-–]\s*\d|(?:ingen|inga|inget) av /iu.test(raw))continue;
+      const words=peoplePhrases(parsed.positiveQuery).split(' ').map(canonical);
+      const literal=extractWords(parsed.positiveQuery).map(canonical);
+      const ownSubject=literal.includes('person');
+      if(parsed.excludePartialPeople&&ownSubject)explicit.add(0);
+      amounts.push((ownSubject?words:literal).join(' '));
+      // "Fyra personer och tre hundar, varav två skymtar" does not
+      // identify two partially visible people.
+      if(literal.some((word,i)=>quantity(literal[i-1])&&/^(?:hund|katt|bil|cykel|buss|häst|fågel)$/.test(word)))continue;
+      for(let i=2;i<words.length;i++){
+        if(words[i]!=='person'||!partialWord(words[i-1]))continue;
+        const n=quantity(words[i-2]);
+        if(!n)continue;
+        if(/^(?:minst|högst|max|ungefär|cirka|omkring|över|under|än|mellan|eller|inte|utan)$/.test(words[i-3])){
+          if(ownSubject)uncertainPartial=true;
+          else uncertainImplicit=true;
+          continue;
+        }
+        if(ownSubject)explicit.add(Number(n));
+        else if(i===2||i===3&&words[0]==='varav')implicit.add(Number(n));
+      }
+    }
+  }
+  const counts=explicitCounts(amounts);
+  if(counts.has('person')&&counts.size===1){
+    for(const n of implicit)explicit.add(n);
+    uncertainPartial||=uncertainImplicit;
+  }
+  const partial=explicit.size===1?[...explicit][0]:undefined;
+  return {lines,counts,partial,mentionsPartial:explicit.size>0||uncertainPartial};
+}
 function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof indexPhoto>) {
   const {subjects,relations}=index;
   const bound=new Set<string>();
   let bonus=0;
+  let corrected=false;
   // Only treat a direction between two nouns as a relation. A trailing
   // "till vänster" describes a position in the frame.
   for(const [k,i] of nouns.entries()){
@@ -481,7 +541,13 @@ function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof i
     if(n && !partial && !place && !colors.length && index.noteCounts.has(subject)){
       const actual=index.noteCounts.get(subject)!;
       if(!countMatches(actual,op,n))return null;
-      bound.add(tokens[j]);bonus+=4;
+      bound.add(tokens[j]);bonus+=4;corrected=true;
+      continue;
+    }
+    if(subject==='person' && partial && !place && !colors.length && index.notePartial!==undefined){
+      if(!index.notePartial||(n&&!countMatches(index.notePartial,op,n)))return null;
+      if(n)bound.add(tokens[j]);
+      bonus+=4;corrected=true;
       continue;
     }
     if(subject==='person' && index.describedPeople && !place && !colors.length){
@@ -510,21 +576,53 @@ function objectEvidence(tokens:string[],nouns:number[],index:ReturnType<typeof i
       bound.add(tokens[j]);bonus+=3;
     }
   }
-  return {bonus,bound};
+  return {bonus,bound,corrected};
 }
 
-// Keep quoted text intact and evaluate each complete alternative separately.
+// In "utan hund eller katt" the second noun continues an exclusion.
+// A complete second clause ("... eller hund utan katt") stays independent.
+const negativeTail=/(?:^|\s)(?:utan|inte|ej|ingen|inga|inget|without|no|not)\s+(?:(?:en|ett|någon|nån|några|a|an)\s+)?\p{L}+$/iu;
+const singleNoun=/^(?:(?:en|ett|någon|nån|några|a|an)\s+)?\p{L}+[,.!?]?$/iu;
+const sharedTail=/(?:\s+(?:men|fast|but)|,)\s+((?:utan|inte|ej|inga|ingen|inget|without|no|not)\s+[^"“”„]+)$/iu;
+function joinChoices(group:string[]){
+  if(group.length<2)return group;
+  const end=group[group.length-1];
+  const shared=sharedTail.exec(end)??(group.slice(0,-1).every(part=>singleNoun.test(part))
+    ? /\s+((?:utan|without)\s+[^"“”„]+)$/iu.exec(end):null);
+  if(shared)group[group.length-1]=end.slice(0,shared.index).trim();
+  const clauses:string[]=[];
+  for(const part of group){
+    const previous=clauses.at(-1);
+    if(previous&&negativeTail.test(previous)&&singleNoun.test(part)){
+      clauses[clauses.length-1]+=' utan '+part;
+    }else if(previous&&/^(?:\d{1,2}|två|tre|fyra|fem|sex|sju|åtta|nio|tio)$/iu.test(previous)&&
+      /^(?:\d{1,2}|två|tre|fyra|fem|sex|sju|åtta|nio|tio) (?:personer|pers|människor)$/iu.test(part)){
+      clauses[clauses.length-1]+=' personer';
+      clauses.push(part);
+    }else if(part)clauses.push(part);
+  }
+  return shared?clauses.map(part=>part+' '+shared[1]):clauses;
+}
+
+// Keep quoted text intact and never share conditions across separate lines.
 export function alternatives(query:string){
   const parts:string[]=[];
+  let group:string[]=[];
   let start=0, quoted=false;
   for(const m of query.matchAll(/["“”„]|[|;]|\r?\n|(?:^|\s)(?:eller|alternativt|elr|or|och\/eller|and\/or|\/)(?=\s|$)/giu)){
     if(/^["“”„]$/.test(m[0])){quoted=!quoted;continue}
     if(quoted)continue;
-    parts.push(query.slice(start,m.index).trim());
+    const part=query.slice(start,m.index).trim();
+    if(part)group.push(part);
+    if(/[|;\n]/.test(m[0])){
+      parts.push(...joinChoices(group));
+      group=[];
+    }
     start=m.index!+m[0].length;
   }
-  parts.push(query.slice(start).trim());
-  return parts.filter(Boolean);
+  const last=query.slice(start).trim();
+  if(last)group.push(last);
+  return parts.concat(joinChoices(group));
 }
 function descriptionTokens(text:string){
   // Remove conversational scaffolding only in its phrase context. Preserve
@@ -675,9 +773,17 @@ function indexPhoto(a:IndexedAsset) {
     const backdrop=analysis?.backgroundColors;
     const context=sceneEvidence(searchableWords((analysis?.scene||[]).join(' ')),objectWords,ocr.join(' '));
     const subjects=subjectIndex(objects);
-    const relations=[...(analysis?.relations||[]),...(a.searchNotes||'').split('\n')].map(searchableWords);
-    const noteLines=(a.searchNotes||'').split('\n').map(l=>extractWords(l).map(canonical).join(' '));
-    const notes=searchableWords(a.searchNotes||'');
+    const note=a.searchNotes?noteEvidence(a.searchNotes):undefined;
+    const noteCounts=note?.counts??new Map<string,number>();
+    const people=subjects.filter(o=>o.names.includes('person'));
+    const total=noteCounts.get('person')??a.describedPeople?.total??
+      (people.length&&people.every(o=>o.count!==undefined)?people.reduce((sum,o)=>sum+o.count!,0):undefined);
+    const notePartial=note?.partial!==undefined&&(total===undefined||note.partial<=total)?note.partial:undefined;
+    const hasPartial=notePartial!==undefined?notePartial>0:
+      note?.mentionsPartial||(a.describedPeople?a.describedPeople.partial>0:people.some(o=>o.partial));
+    const relations=[...(analysis?.relations||[]),...(note?.lines??[])].map(searchableWords);
+    const noteLines=(note?.lines??[]).map(l=>extractWords(l).map(canonical).join(' '));
+    const notes=searchableWords(noteLines.join(' '));
     const format=a.width && a.height ? a.width===a.height?'kvadratisk':a.width>a.height?'liggande':'stående':'';
     const tags=searchableWords([a.isFavorite?'favorit':'',format,backdrop?.length?'bakgrund':'',...(backdrop||[]),...context,...(analysis?.tags||[]),...(analysis?.dominantColors||[]),
       analysis?.mediaType || a.mediaType,a.albumCategory].join(' '));
@@ -686,7 +792,7 @@ function indexPhoto(a:IndexedAsset) {
     const date=new Date(a.creationDate);
     const dateWords=Number.isFinite(date.getTime())?[getSeason(date),months[date.getMonth()],String(date.getFullYear())]:[];
     const all=[...title,...tags,...objectWords,...ocr,...body,...notes,...dateWords];
-    return {title,ocr,subjects,relations,notes,noteLines,noteCounts:explicitCounts(noteLines),backdrop,objectWords,tags,body,dateWords,all,
+    return {title,ocr,subjects,relations,notes,noteLines,noteCounts,notePartial,hasPartial,backdrop,objectWords,tags,body,dateWords,all,
       describedPeople:a.describedPeople,uncertainPeople:!!analysis?.uncertainPeople};
 }
 
@@ -721,7 +827,7 @@ export function computeLexicalDetails(
   return overall;
 }
 
-export function lexicalClues(query:string) {
+function splitExclusions(query:string) {
   // Negating "a red car" must still allow a blue car next to a red dog.
   const excludedPairs:{color:string,subject:string}[]=[];
   const cleaned=query.replace(/["“”„][^"“”„]*["“”„]|\b(?:utan|inte|ej|without|not)\s+(?:(?:en|ett|någon|nån|något|nåt|några|a|an)\s+)?(\p{L}+)\s+(\p{L}+)/giu,
@@ -730,7 +836,11 @@ export function lexicalClues(query:string) {
       excludedPairs.push({color:canonical(modifier.toLowerCase()),subject:canonical(noun.toLowerCase())});
       return ' ';
     });
-  const parsed = parseSearchQuery(cleaned);
+  return {excludedPairs,parsed:parseSearchQuery(cleaned)};
+}
+
+export function lexicalClues(query:string) {
+  const {excludedPairs,parsed}=splitExclusions(query);
   const words=descriptionTokens(parsed.positiveQuery);
   const nouns=subjectPositions(words);
   const primary=[...new Set(words.filter(w=>w!=='minst' && w!=='högst' && !(words.includes('person')&&partialWord(w))))];
@@ -756,7 +866,7 @@ function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchI
     asset.analysis?.primarySubject,asset.ocrText,asset.analysis?.visibleText,...(asset.searchNotes||'').split('\n')].filter(Boolean)
     .map(field=>' '+extractWords(field!).join(' ')+' ');
   const phrases=parsed.exactPhrases.map(p=>' '+extractWords(p).join(' ')+' ');
-  if(!primary.length && !phrases.length && !exclusions.length && !excludedPairs.length)return details;
+  if(!primary.length && !phrases.length && !exclusions.length && !excludedPairs.length && !parsed.excludePartialPeople)return details;
   let maxScore=0;
   for(const a of assets){
     const id=a.localIdentifier;
@@ -764,7 +874,7 @@ function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchI
     const {title,ocr,notes,objectWords,tags,body,dateWords,all}=index;
     const evidence=objectEvidence(words,nouns,index);
     const fields=phrases.length?phraseFields(a):[];
-    const excludedHit=excludedPairs.some(({color,subject})=>
+    const excludedHit=(parsed.excludePartialPeople&&index.hasPartial)||excludedPairs.some(({color,subject})=>
       index.subjects.some(o=>o.colors.includes(color)&&matchQueryFormsAgainstWords(subject,o.names)>=0.9) ||
       index.noteLines.some(l=>(' '+l+' ').includes(' '+color+' '+subject+' '))) ||
       exclusions.some(t=>{
@@ -777,7 +887,7 @@ function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchI
       details[id]={excludedHit:true,score:0,reasons:[]};
       continue;
     }
-    if(a.everydayPhrases?.length && primary.length>=2 && !phrases.length &&
+    if(!evidence.corrected&&a.everydayPhrases?.length && primary.length>=2 && !phrases.length &&
         !exclusions.length && !excludedPairs.length && a.everydayPhrases.some(phrase =>
           extractWords(phrase).join(' ')===parsed.positiveQuery)){
       const score=primary.length*3+evidence.bonus;
@@ -787,6 +897,7 @@ function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchI
     }
     const reasons=new Set<string>();
     let score=phrases.length*6+evidence.bonus;
+    if(evidence.corrected)reasons.add('Egen beskrivning');
     if(phrases.length)reasons.add('Exakt fras');
     if(evidence.bonus>0)reasons.add('Objektdetaljer');
     let missing=0, hardMiss=false;
@@ -828,7 +939,11 @@ function scoreDescription(query:string,assets:IndexedAsset[],intentHints:SearchI
     }
     score+=Math.min(0.65,support*0.18);
     if(!primary.length&&!phrases.length){score=1;reasons.add('Uteslutning')}
-    details[id]={score,excludedHit:false,reasons:[...reasons].slice(0,3)};
+    // Keep an owner correction visible even when object, date and colour
+    // would otherwise fill all three labels before reaching the count.
+    const labels=[...reasons];
+    if(labels.indexOf('Egen beskrivning')>=3)labels[2]='Egen beskrivning';
+    details[id]={score,excludedHit:false,reasons:labels.slice(0,3)};
     maxScore=Math.max(maxScore,score);
   }
   for(const detail of Object.values(details)){

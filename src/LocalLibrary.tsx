@@ -4,7 +4,7 @@ import {PhotoDetails} from './PhotoDetails';
 import {useEffect, useState, useRef, useMemo, type ReactNode, type Dispatch, type SetStateAction} from 'react';
 import {storePhoto} from './services/photoStore';
 import type {IndexedAsset} from './services/picfinderEngine';
-import {loadLibraryFromIndexedDB,upsertUserAssetsInIndexedDB,deleteUserAssetsFromIndexedDB,requestPersistentStorage,optimizeImageFileForLibrary,isSupportedImageFile} from './services/libraryStorage';
+import {loadLibraryFromIndexedDB,savePhotoEdits,deleteUserAssetsFromIndexedDB,requestPersistentStorage,optimizeImageFileForLibrary,isSupportedImageFile} from './services/libraryStorage';
 import type {PhotoAssistant} from './AndroidLibrary';
 
 // Only the installed Pages site should register an offline shell. Render and
@@ -87,7 +87,14 @@ export function createLocalLibrary(useAssistant: (items: IndexedAsset[], set: Di
   if(roll&&a.localIdentifier.startsWith('ios:')){
    try{await roll.edit(a);return true}catch{announce('Kunde inte spara ändringen.');return false}
   }
-  try{await upsertUserAssetsInIndexedDB([a],true);set(old=>old.map(x=>x.localIdentifier===a.localIdentifier?a:x));return true}
+  try{
+    const saved=await savePhotoEdits(a);
+    if(!saved)return false;
+    const {searchNotes,albumCategory,isFavorite,personOrPet}=saved;
+    set(old=>old.map(x=>x.localIdentifier===a.localIdentifier&&x.imageUrl===a.imageUrl?
+      {...x,searchNotes,albumCategory,isFavorite,personOrPet}:x));
+    return true;
+  }
   catch{alert('Kunde inte spara ändringen.')}
  }
  async function backup(){
